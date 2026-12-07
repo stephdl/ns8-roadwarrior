@@ -5,7 +5,15 @@ Resource    roadwarrior.resource
 *** Test Cases ***
 Check if roadwarrior is installed correctly
     Put File    ${CURDIR}/vpn-client.sh    /root/vpn-client.sh
-    ${output}  ${rc} =    Execute Command    add-module ${IMAGE_URL} 1
+    # The update scenario starts from the release published in the stephdl forge,
+    # and moves it to the image under test once the hub and its spoke run
+    IF    '${SCENARIO}' == 'update'
+        Enable the stephdl forge
+        ${image} =    Set Variable    roadwarrior
+    ELSE
+        ${image} =    Set Variable    ${IMAGE_URL}
+    END
+    ${output}  ${rc} =    Execute Command    add-module ${image} 1
     ...    return_rc=True
     Should Be Equal As Integers    ${rc}  0
     &{output} =    Evaluate    ${output}
@@ -40,6 +48,31 @@ Check if the spoke of the hub joined the link
     ${spokes} =    Evaluate    json.loads($spokes)    modules=json
     Should Be Equal    ${spokes}[0][module_id]    ${module_id}
     Should Be Equal    ${spokes}[0][ip]    10.66.1.2
+    Wait Until Keyword Succeeds    60s    3s    Spoke is connected
+
+Update roadwarrior to the image under test
+    Skip If    '${SCENARIO}' != 'update'    scenario is ${SCENARIO}, nothing to update
+    ${config} =    Run task    module/${module_id}/get-configuration    {}
+    ${ca} =    Fingerprint    ca.crt
+    ${rc} =    Execute Command
+    ...    api-cli run update-module --data '{"force":true,"module_url":"${IMAGE_URL}","instances":["${module_id}"]}'
+    ...    return_rc=True  return_stdout=False
+    Should Be Equal As Integers    ${rc}  0
+    ${image} =    Module environment    IMAGE_URL
+    Should Be Equal    ${image}    ${IMAGE_URL}
+    # The next suites run the client from the server image of the new release
+    ${image} =    Module environment    ROADWARRIOR_SERVER_IMAGE
+    Set Global Variable    ${client_image}    ${image}
+    Wait Until Keyword Succeeds    60s    3s    Server is running
+    # Only the settings the stable release had: a new release may add keys
+    ${after} =    Run task    module/${module_id}/get-configuration    {}
+    FOR    ${key}    IN    host    port    network    auth_mode    user_domain    totp_required    expose_samba    expose_ssh    mode
+        Should Be Equal    ${after}[${key}]    ${config}[${key}]    ${key} changed during the update
+    END
+    ${ca_after} =    Fingerprint    ca.crt
+    Should Be Equal    ${ca_after}    ${ca}    the update must keep the CA
+    ${output} =    Execute Command    runagent -m ${module_id} systemctl --user is-active openvpn-hub openvpn-hub-server openvpn-hub-dns openvpn-s2s openvpn-spoke
+    Should Be Equal    ${output}    active\nactive\nactive\nactive\nactive
     Wait Until Keyword Succeeds    60s    3s    Spoke is connected
 
 Check if the hub gives the URL of cluster-admin through the VPN
