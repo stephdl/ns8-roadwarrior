@@ -10,9 +10,17 @@ ${module_id}        ${EMPTY}
 ${ldap_id}          ${EMPTY}
 ${node_ip}          ${EMPTY}
 ${client_image}     ${EMPTY}
+${SCENARIO}         install
 ${tun}              ${EMPTY}
 
 *** Keywords ***
+Enable the stephdl forge
+    # The module is published there, not in the default NS8 repositories
+    ${rc} =    Execute Command
+    ...    api-cli run add-repository --data '{"name":"stephdl","url":"https://forge.de-labrusse.fr/ns8/updates/","status":true}'
+    ...    return_rc=True  return_stdout=False
+    Should Be Equal As Integers    ${rc}  0
+
 Login to cluster-admin
     New Page    https://${NODE_ADDR}/cluster-admin/
     Fill Text    text="Username"    ${ADMIN_USER}
