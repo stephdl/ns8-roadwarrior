@@ -33,7 +33,7 @@ Configure the hub first: a node can only join a hub that exists.
 
 Each instance chooses. As a hub, it is a VPN of its own, with its own port, network and accounts. A hub alone serves the apps of its own node. As a node of a hub, it adds its node to that VPN. So a cluster can run one VPN for every node, or separate VPNs: other users, another user domain or another login mode.
 
-Debian 13 does not work for now. With kernel 6.12.117 a rootless container cannot open a tun that has no owner, so OpenVPN fails with `Cannot ioctl TUNSETIFF ...: Operation not permitted`. The bug is NethServer/dev#8334, tracked here in #16. The fix is NethServer/ns8-core#1422: once a core with it is released, the module requires that core and Debian 13 works. Rocky Linux 9 is not affected.
+The module needs NethServer 8 core 3.26.0 or later. Older cores cannot give the tun to a rootless container on Debian 13 (NethServer/ns8-core#1422). It runs on Rocky Linux 9 and Debian 13.
 
 ## Configure
 
