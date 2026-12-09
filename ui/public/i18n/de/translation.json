@@ -224,6 +224,7 @@
     "cluster_admin_through_vpn": "Wenn Sie die Route cluster-admin auf dieses Netzwerk einschränken, öffnen Sie sie über das VPN unter dieser Adresse.",
     "cluster_admin_leader_not_joined": "Der leader-Knoten ist kein Knoten dieses Hubs: cluster-admin kann nicht über das VPN geöffnet werden.",
     "cluster_admin_leader_link_down": "Die Verbindung des leader-Knotens ist unterbrochen: Stellen Sie sie wieder her, bevor Sie die Route cluster-admin auf dieses Netzwerk einschränken.",
+    "cluster_admin_leader_link_starting": "Die Verbindung des Leader-Knotens wird aufgebaut. Warten Sie einige Sekunden.",
     "mode": "Rolle dieses Knotens",
     "mode_hub": "Hub",
     "mode_spoke": "Knoten eines Hubs",

@@ -224,6 +224,7 @@
     "cluster_admin_through_vpn": "Se restringir a rota cluster-admin a esta rede, abra-a através da VPN neste endereço.",
     "cluster_admin_leader_not_joined": "O nó leader não é um nó deste hub: o cluster-admin não pode abrir através da VPN.",
     "cluster_admin_leader_link_down": "A ligação do nó leader está em baixo: restabeleça-a antes de restringir a rota cluster-admin a esta rede.",
+    "cluster_admin_leader_link_starting": "A ligação do nó líder está a iniciar. Aguarde alguns segundos.",
     "mode": "Função deste nó",
     "mode_hub": "Hub",
     "mode_spoke": "Nó de um hub",

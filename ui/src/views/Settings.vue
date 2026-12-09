@@ -53,6 +53,8 @@
                   :description="
                     clusterAdminUrl
                       ? $t('settings.cluster_admin_through_vpn')
+                      : leaderLinkDown && leaderLinkChecksLeft
+                      ? $t('settings.cluster_admin_leader_link_starting')
                       : leaderLinkDown
                       ? $t('settings.cluster_admin_leader_link_down')
                       : $t('settings.cluster_admin_leader_not_joined')
@@ -322,6 +324,11 @@ import {
 } from "@nethserver/ns8-ui-lib";
 import ModuleTask from "@/mixins/moduleTask";
 
+// The link of the leader takes a few seconds to connect after a save, and the hub
+// writes its status file every 10 seconds: check again for about 30 seconds
+const LEADER_LINK_CHECKS = 10;
+const LEADER_LINK_CHECK_MS = 3000;
+
 export default {
   name: "Settings",
   mixins: [
@@ -356,6 +363,8 @@ export default {
       ipAllowlist: "",
       clusterAdminUrl: "",
       leaderLinkDown: false,
+      leaderLinkChecksLeft: 0,
+      leaderLinkTimer: null,
       hasAccounts: false,
       mode: "hub",
       // The note about cluster-admin follows the saved role, not the radio being edited
@@ -440,6 +449,9 @@ export default {
     clearInterval(this.urlCheckInterval);
     next();
   },
+  beforeDestroy() {
+    clearTimeout(this.leaderLinkTimer);
+  },
   methods: {
     // A hub takes its network and the one next to it: {address, prefix} of that pair, null if invalid
     supernet(cidr) {
@@ -480,6 +492,34 @@ export default {
         },
       });
     },
+    scheduleLeaderLinkCheck() {
+      clearTimeout(this.leaderLinkTimer);
+      if (!this.leaderLinkDown) {
+        this.leaderLinkChecksLeft = 0;
+      }
+      if (this.leaderLinkChecksLeft > 0) {
+        this.leaderLinkTimer = setTimeout(
+          this.checkLeaderLink,
+          LEADER_LINK_CHECK_MS
+        );
+      }
+    },
+    checkLeaderLink() {
+      const stop = () => {
+        this.leaderLinkChecksLeft = 0;
+      };
+      this.runModuleTask({
+        action: "get-configuration",
+        completed: (config) => {
+          this.leaderLinkChecksLeft--;
+          this.clusterAdminUrl = config.cluster_admin_url || "";
+          this.leaderLinkDown = config.leader_link_down || false;
+          this.scheduleLeaderLinkCheck();
+        },
+        aborted: stop,
+        failed: stop,
+      });
+    },
     getConfigurationCompleted(config) {
       this.configured = config.configured;
       this.host = config.host;
@@ -499,6 +539,7 @@ export default {
       this.ipAllowlist = config.ip_allowlist;
       this.clusterAdminUrl = config.cluster_admin_url || "";
       this.leaderLinkDown = config.leader_link_down || false;
+      this.scheduleLeaderLinkCheck();
       this.hasAccounts = config.has_accounts;
       this.mode = config.mode;
       this.savedMode = config.mode;
@@ -645,6 +686,7 @@ export default {
         isNotificationHidden: false,
         completed: () => {
           this.loading.configureModule = false;
+          this.leaderLinkChecksLeft = LEADER_LINK_CHECKS;
           this.getConfiguration();
         },
         validationFailed:
