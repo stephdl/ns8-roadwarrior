@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
-FROM docker.io/library/alpine:3.24.4
+FROM docker.io/library/alpine:3.25.0
 RUN apk add --no-cache \
         openvpn \
         easy-rsa \
