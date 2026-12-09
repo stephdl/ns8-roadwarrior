@@ -1,0 +1,382 @@
+# Admin guide
+
+This guide is for the NS8 administrator who runs the VPN. The VPN users have their own
+[user guide](user-guide.md). The path of the packets, the login and the DNS are explained in
+[how the network works](network.md).
+
+The examples use the hub `roadwarrior1` and a second node with `roadwarrior2`.
+
+## Install
+
+The module needs NethServer 8 core 3.26.0 or later. Older cores cannot give the tun device to a
+rootless container on Debian 13 (NethServer/ns8-core#1422). It runs on Rocky Linux 9 and
+Debian 13.
+
+```sh
+add-module ghcr.io/stephdl/roadwarrior:latest 1
+```
+
+The output of the command returns the instance name, for example `roadwarrior1`. The module
+pulls a second image, `ghcr.io/stephdl/roadwarrior-server`, that runs OpenVPN and dnsmasq. Only
+one instance can run on a node.
+
+## A hub and its nodes
+
+```mermaid
+flowchart TB
+    U["VPN users"] -- "public UDP port<br/>of the hub" --> H
+    subgraph N1["node 1"]
+        H["roadwarrior1<br/>hub: accounts, PKI,<br/>user server, resolver"]
+        S1["spoke of node 1"]
+        A1["apps of node 1"]
+        H --> S1 --> A1
+    end
+    subgraph N2["node 2"]
+        S2["roadwarrior2<br/>node of the hub"]
+        A2["apps of node 2"]
+        S2 --> A2
+    end
+    H -- "link over the cluster VPN" --> S2
+```
+
+Each instance is a hub, the default, or a node of a hub. A hub is a VPN of its own, with its
+port, network, accounts and login mode. Alone, it serves the apps of its own node. A node of a
+hub adds its node to that VPN: it has no users and opens no public port.
+
+A cluster can run one VPN for every node, or separate VPNs: other users, another user domain or
+another login mode.
+
+To build a VPN for several nodes:
+
+1. Install one instance per node that runs apps you want to reach.
+2. Configure one instance as the hub: host, port, network and login mode. Do this first: a node
+   can only join a hub that exists.
+3. On each other node, open Settings, choose **Node of a hub** and pick the hub. The node joins it
+   in one save.
+
+The **Nodes** page of the hub lists its nodes, what each one shares and the state of their link.
+On a node of a hub, the Accounts, Sessions and Nodes pages show a button that opens the same page
+on the hub.
+From the command line:
+
+```sh
+api-cli run module/roadwarrior1/list-spokes
+api-cli run module/roadwarrior1/remove-spoke --data '{"module_id": "roadwarrior2"}'
+```
+
+To join a node from the command line, carry the request of the node to the hub, then the answer
+back:
+
+```sh
+csr=$(api-cli run module/roadwarrior2/request-spoke-certificate | jq .csr)
+join=$(api-cli run module/roadwarrior1/add-spoke --data "{\"module_id\": \"roadwarrior2\", \"csr\": $csr}")
+api-cli run module/roadwarrior2/configure-module --data "{\"mode\": \"spoke\", \"hub\": \"roadwarrior1\", \"expose_samba\": true, \"join\": $join}"
+```
+
+`add-spoke` signs only a request made by that instance. A request named after another one fails
+with `csr_mismatch`.
+
+## Settings
+
+Fill in the Settings page, or run `configure-module` on the hub:
+
+```sh
+api-cli run module/roadwarrior1/configure-module --data - <<EOF
+{
+  "host": "vpn.example.org",
+  "port": 1194,
+  "network": "10.8.0.0/24",
+  "auth_mode": "certificate_password",
+  "user_domain": "ad.example.org",
+  "totp_required": false,
+  "expose_samba": true,
+  "expose_ssh": false
+}
+EOF
+```
+
+`host`, `port`, `network` and `auth_mode` are required on a hub. A node of a hub sends only
+`mode`, `hub`, `expose_samba` and `expose_ssh`.
+
+### Fields
+
+- `mode`: `hub` (default) or `spoke`, a node of a hub.
+- `hub`: with `spoke`, the instance of the hub this node joins, like `roadwarrior1`.
+- `host`: name or address the clients connect to. The first time, the Settings page proposes the
+  node FQDN. Prefer a name of its own, like `vpn.example.org`: see [DNS](#dns).
+- `port`: UDP port, from 1024 to 65535. It must be free on the node. Forward it on your router,
+  toward the node.
+- `network`: private IPv4 network from /16 to /28, like `10.8.0.0/24`. The hub also takes the
+  network next to it to link the nodes, `10.8.1.0/24` here. That pair must not overlap the cluster
+  network or a network of the node, and both halves must be private.
+- `auth_mode`: `certificate`, or `certificate_password` to also check the password of the user
+  domain.
+- `user_domain`: the user domain, required with `certificate_password`.
+- `totp_required`: refuse the accounts without an authenticator. Needs `certificate_password`.
+- `expose_samba`: open the ports of the Samba domain controller of the node, and push a route to
+  it.
+- `expose_ssh`: accept SSH from the VPN users, on the ports where sshd answers.
+
+What the VPN users reach on a node:
+
+| Port | Open |
+| --- | --- |
+| 80/tcp, 443/tcp | always, Traefik |
+| 53/tcp, 53/udp | always, the resolver |
+| Samba ports, NTP 123/udp | with `expose_samba` |
+| SSH | with `expose_ssh`, else rejected |
+
+The SSH port is the one where sshd answers among the ports the node firewall opens. The module
+checks it at each save: after you move sshd, save the settings again.
+
+### Locked settings
+
+While accounts exist, `host`, `port`, `network` and `auth_mode` cannot change. Host, port and
+login prompt are written in every profile already sent, and the network in the HTTP route
+allowlists. Remove all the accounts to change them.
+
+### Validation errors
+
+| Error | Means |
+| --- | --- |
+| `invalid_network` | not a network address |
+| `network_not_allowed` | not private IPv4, or outside /16 to /28 |
+| `network_overlap` | the network or its link half overlaps the cluster network or a node network |
+| `link_not_private` | the link half is public, as with `192.168.0.0/16` |
+| `port_in_use` | another service uses the UDP port |
+| `host_locked`, `port_locked`, `network_locked`, `auth_mode_locked` | accounts exist |
+| `user_domain_required`, `user_domain_not_found` | password mode without a valid domain |
+| `totp_needs_password` | `totp_required` in certificate mode |
+| `hub_not_found` | the hub does not exist |
+| `not_joined` | send the answer of `add-spoke` as `join` |
+| `link_overlap` | the link network of the hub overlaps a network of this node |
+| `accounts_exist` | a node of a hub has no users: remove them first |
+| `hub_has_spokes` | remove the other nodes before leaving the hub role or changing the network |
+
+Saving keeps the users connected when only the resolver or the routes change, for example
+`expose_samba`. A change of the server settings restarts it and drops the sessions.
+
+## Keep an app for the VPN users
+
+To close a web app to the Internet and keep it for the VPN users, paste the VPN network, for
+example `10.8.0.0/24`, in **Allow access from** of the HTTP route of the app. Traefik then
+answers 403 to everyone else. This works on every node of the hub: the node sees the VPN address
+of the user.
+
+## Accounts
+
+```mermaid
+stateDiagram-v2
+    [*] --> Enabled: add-account
+    Enabled --> Disabled: disable-account
+    Disabled --> Enabled: enable-account
+    Enabled --> Enabled: renew-account
+    Enabled --> [*]: remove-account
+    Disabled --> [*]: remove-account
+```
+
+```sh
+api-cli run module/roadwarrior1/add-account --data '{"name": "john"}'
+api-cli run module/roadwarrior1/list-accounts
+api-cli run module/roadwarrior1/remove-account --data '{"name": "john"}'
+```
+
+Names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, and `server` is reserved. In password mode, use
+the user name of the user domain: the login must match the certificate name.
+
+`list-accounts` returns, for each account, the certificate status, the authenticator status, the
+session state, the disabled flag, the creation and the last login time.
+
+- `remove-account` revokes the certificate and closes the session.
+- `disable-account` closes the session and refuses every new one, in every login mode. The
+  certificate stays valid, so `enable-account` gives the access back with the same profile. A
+  disabled account cannot get, confirm or reset an authenticator, nor renew its certificate.
+- `renew-account` revokes the certificate, issues a new one and closes the session. The
+  authenticator and the login history stay. The profile already sent stops working, so send the
+  new one. Use it when a laptop is lost but the account must stay.
+- `kill-session` closes the open session and tells the client to stop instead of reconnecting.
+  The session token stops working too, so the user types the password and the code again. It
+  returns `no_session` if the account is not connected.
+
+Certificates and the revocation list last 10 years, the CA 20 years. The Status page warns 90 days
+before the CA expires.
+
+### Profile
+
+On the Accounts page, **Download profile** gives `NAME@HOST.ovpn`. **Download archive** gives a
+zip with the same profile, the keys as separate files (`ca.crt`, `NAME.crt`, `NAME.key`,
+`tls-crypt.key`) and a second profile, `NAME@HOST-separate-files.ovpn`, that points to them. Use
+the archive for a client that asks for each file apart, like the GNOME network settings.
+
+The profile holds the CA, the client certificate and key, and the tls-crypt key. Routes and DNS
+settings are not in it: the server pushes them at each connection. In password mode it asks for
+the user name and the password. The authenticator code is not in the profile: the server asks it
+when the account has one, so the profile keeps working when an authenticator is set up later.
+
+In certificate mode the profile alone gives access. Send it through a safe channel. Give the user
+the [user guide](user-guide.md) with it.
+
+From the command line:
+
+```sh
+api-cli run module/roadwarrior1/download-client-config --data '{"name": "john"}'
+```
+
+`download-client-config` and `enroll-totp` encrypt their output for the browser that sends a
+`public_key`, as the UI does. The core keeps task output in Redis for some hours, and only
+ciphertext lands there. Without `public_key`, the output is in plain text and Redis replicates it
+to every node, with the client key or the TOTP secret. Use that form only to troubleshoot.
+
+## Authenticator (TOTP)
+
+In password mode, an account can also ask for a 6 digit code from an authenticator app.
+
+1. On the Accounts page, choose **Set up authenticator** for the account, with the user next to
+   you or on a call.
+2. The user scans the QR code with an app like FreeOTP, Aegis or Google Authenticator, or types
+   the secret.
+3. Type the code the app shows. The authenticator is active once the code is accepted.
+
+The secret is shown once. A new setup replaces it, and the previous secret stays active until the
+new one is confirmed. **Reset authenticator** removes it: the user then logs in with the password
+only, or cannot log in at all when `totp_required` is on.
+
+```sh
+api-cli run module/roadwarrior1/enroll-totp --data '{"name": "john"}'
+api-cli run module/roadwarrior1/confirm-totp --data '{"name": "john", "code": "123456"}'
+api-cli run module/roadwarrior1/reset-totp --data '{"name": "john"}'
+```
+
+Codes use SHA-1, 6 digits and 30 second steps, with one step of tolerance on each side. A code
+works once. It is spent only when the password is right.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as OpenVPN server
+    participant L as User domain
+    C->>S: certificate, user name, password
+    S->>L: check the password
+    L-->>S: ok
+    S-->>C: challenge "Authenticator code"
+    C->>S: 6 digit code
+    S-->>C: connected, session token for 12 hours
+```
+
+The challenge lasts 3 minutes and works once: a wrong code sends the user back to the password.
+The session token covers renegotiations and short reconnects for 12 hours, so the user is not
+asked again.
+
+## Login history
+
+The Accounts page shows the history of each account with a date filter, and downloads it as JSON,
+per account or for every account.
+
+```sh
+api-cli run module/roadwarrior1/get-login-history --data '{"name": "john"}'
+api-cli run module/roadwarrior1/get-login-history --data '{}'
+```
+
+It returns the logins, the logouts and the refused attempts, newest first. A logout holds the
+session duration and the traffic. A refusal holds a reason: `wrong_password`, `wrong_code`,
+`challenge_expired`, `code_reused`, `account_disabled`, `totp_not_enrolled`,
+`certificate_mismatch` or `error`.
+
+The history keeps the last 15000 events of the instance, trimmed when the file passes 4 MB.
+
+## Sessions
+
+The **Sessions** page lists the open sessions, refreshes every 30 seconds and can disconnect one.
+`get-vpn-status` returns whether the server runs, the open sessions and the CA expiry date.
+
+## DNS
+
+The hub runs a resolver on the first address of the VPN network, for example `10.8.0.1`. It
+answers the host names of the HTTP routes of every node of the hub with the address of that node
+in the VPN. It forwards the Samba realm of each shared domain controller to that controller.
+Other names go to the resolver of the hub node.
+
+The host of the VPN server is never answered through the VPN, so a client can always reconnect.
+Use a dedicated name for it, like `vpn.example.org`. If it is the FQDN of the node, cluster-admin
+on that name stays outside the tunnel.
+
+Split DNS needs an OpenVPN 2.6 or newer client. The server runs OpenVPN 2.7. Older clients still
+connect but may not use the VPN resolver.
+
+## Keep cluster-admin for the VPN
+
+cluster-admin runs on the leader node. Through the VPN it answers on the link address of that
+node, for example `https://10.8.1.2/cluster-admin/` with the network `10.8.0.0/24`. The Settings
+page of the hub shows this URL while the link of the leader is up. It warns instead when the
+leader is not a node of the hub or its link is down. The Nodes page and `list-spokes` give the
+address of every node: the leader is the one with `"leader": true`.
+
+To keep cluster-admin for the VPN users, paste the VPN network in **Allow access from** of the
+`cluster-admin` HTTP route. The browser warns about the certificate on that URL: it is not made
+for an IP address.
+
+When the VPN is down, cluster-admin then answers 403 to everyone. Keep SSH access to the leader.
+This command reads the route again and removes only its list, since `set-route` writes the whole
+route:
+
+```sh
+api-cli run module/traefik1/set-route --data "$(api-cli run module/traefik1/get-route --data '{"instance": "cluster-admin"}' | python3 -c 'import json,sys; r=json.load(sys.stdin); r["ip_allowlist"]=[]; print(json.dumps(r))')"
+```
+
+Replace `traefik1` with the Traefik instance of the leader.
+
+## Windows computers in the domain
+
+With `expose_samba` on, the VPN opens the ports of the domain controller, NTP included, and the
+realm resolves through the tunnel.
+
+A computer already joined to the domain opens the session with its cached credentials, then the
+user connects the VPN. Kerberos, the shares and the group policies work from there.
+
+A network logon before the session, for a new user or an expired password, needs the VPN up
+before Windows asks for the password. Only the `certificate` mode allows it, with the profile
+started by the OpenVPN service. Joining a computer to the domain through the VPN is not tested.
+
+## Backup, restore, clone and move
+
+The backup holds the settings, the PKI with the revocation list, the accounts, the authenticator
+secrets, the used codes and the login history. A node of a hub also keeps its link key and
+certificate.
+
+A restore, a clone or a move runs `configure-module` again with the saved settings. It creates
+the tun, the firewall zone and, for a hub, the public port on the target node. The CA is the same,
+so the profiles already sent stay valid. They point to the old host until the host name points to
+the new node.
+
+On the same node as the original instance, the copy cannot take the same port and network. It
+stays stopped and logs the conflict. When the original is removed, the copy starts on its own: a
+restore or a move with "replace" ends that way. After a plain clone, remove the original or change
+the settings of the copy.
+
+A clone of a node of a hub does not reuse the join of its original: join it again. A node
+restored before its hub stays stopped and starts when the hub is configured.
+
+## Uninstall
+
+```sh
+remove-module --no-preserve roadwarrior1
+```
+
+The profiles of the users of a hub stop working.
+
+## Troubleshooting
+
+A user cannot connect:
+
+- Check that the UDP port is forwarded to the node, and that `host` resolves to the public address.
+- Read the refusal reason in the login history of the account.
+- Read the logs of the module in the NS8 interface.
+
+A user connects but cannot open an app:
+
+- Follow the checks of the [user guide](user-guide.md#check-the-connection).
+- On Linux with NetworkManager, check that the connection uses the VPN only for its own networks.
+- Check that the app route allows the VPN network, or allows everyone.
+
+A node shows its link down on the Nodes page: check that the hub runs and that the cluster VPN
+between both nodes works.
