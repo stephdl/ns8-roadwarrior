@@ -450,6 +450,8 @@ export default {
     next();
   },
   beforeDestroy() {
+    // A check still running must not schedule the next one
+    this.leaderLinkChecksLeft = 0;
     clearTimeout(this.leaderLinkTimer);
   },
   methods: {
