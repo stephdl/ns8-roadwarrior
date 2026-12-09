@@ -16,6 +16,9 @@ s2s|spoke) ;;
 esac
 
 data_ciphers="AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305"
+# Hub and spoke always run this image, so the link can refuse a key exchange
+# that a quantum computer could break later
+s2s_tls_groups="X25519MLKEM768"
 
 case "$1" in
 openvpn)
@@ -105,6 +108,7 @@ disable-dco
 client-config-dir /run/ovpn/ccd
 ccd-exclusive
 data-ciphers ${data_ciphers}
+tls-groups ${s2s_tls_groups}
 ${route_lines}
 management /etc/openvpn/run/s2s-mgmt.sock unix
 status /etc/openvpn/run/s2s-status.log 10
@@ -139,6 +143,7 @@ ca /run/ovpn/spoke-ca.crt
 cert /run/ovpn/spoke.crt
 key /run/ovpn-secrets/spoke.key
 data-ciphers ${data_ciphers}
+tls-groups ${s2s_tls_groups}
 # Exit instead of a soft restart: systemd starts the client again and reads the address and port
 # of the hub again, which a restore or a move of the hub changes
 pull-filter ignore "ping-restart"
