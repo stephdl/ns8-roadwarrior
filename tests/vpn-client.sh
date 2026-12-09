@@ -48,6 +48,8 @@ podman run -d --name rw-client --cap-add NET_ADMIN --device /dev/net/tun \
     --config /work/client.ovpn "${args[@]}" --verb 3 >/dev/null || exit 1
 
 for _ in $(seq 1 30); do
+    # Read the state before the logs: a client that stops in between has written its last line
+    running=$(podman inspect -f '{{.State.Running}}' rw-client 2>/dev/null)
     logs=$(podman logs rw-client 2>&1)
     if grep -q "Initialization Sequence Completed" <<<"${logs}"; then
         echo connected
@@ -62,8 +64,7 @@ for _ in $(seq 1 30); do
         echo CRV1
         exit 1
     fi
-    if grep -qE "AUTH_FAILED|Exiting due to fatal error" <<<"${logs}" || ! podman container exists rw-client \
-        || [ "$(podman inspect -f '{{.State.Running}}' rw-client)" != "true" ]; then
+    if grep -qE "AUTH_FAILED|Exiting due to fatal error" <<<"${logs}" || [ "${running}" != "true" ]; then
         echo refused
         exit 1
     fi
