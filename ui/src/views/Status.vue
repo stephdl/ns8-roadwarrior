@@ -214,42 +214,43 @@
     <cv-row>
       <cv-column>
         <cv-tile light>
-          <div v-if="!loading.getStatus">
-            <NsEmptyState
-              v-if="!status.images.length"
-              :title="$t('status.no_images')"
-            />
-            <cv-structured-list v-else>
-              <template slot="headings">
-                <cv-structured-list-heading>{{
-                  $t("status.name")
-                }}</cv-structured-list-heading>
-                <cv-structured-list-heading>{{
-                  $t("status.size")
-                }}</cv-structured-list-heading>
-                <cv-structured-list-heading>{{
-                  $t("status.created")
-                }}</cv-structured-list-heading>
-              </template>
-              <template slot="items">
-                <cv-structured-list-item
-                  v-for="image in status.images"
-                  :key="image.name"
-                >
-                  <cv-structured-list-data class="break-word">{{
-                    image.name
-                  }}</cv-structured-list-data>
-                  <cv-structured-list-data>{{
-                    image.size
-                  }}</cv-structured-list-data>
-                  <cv-structured-list-data>{{
-                    image.created
-                  }}</cv-structured-list-data>
-                </cv-structured-list-item>
-              </template>
-            </cv-structured-list>
-          </div>
-          <cv-skeleton-text v-else :paragraph="true" :line-count="5" />
+          <NsDataTable
+            :allRows="status.images"
+            :columns="imageI18nColumns"
+            :rawColumns="imageColumns"
+            :sortable="true"
+            :pageSizes="[10, 25, 50, 100]"
+            :isLoading="loading.getStatus"
+            :skeletonRows="3"
+            :itemsPerPageLabel="core.$t('pagination.items_per_page')"
+            :rangeOfTotalItemsLabel="core.$t('pagination.range_of_total_items')"
+            :ofTotalPagesLabel="core.$t('pagination.of_total_pages')"
+            :backwardText="core.$t('pagination.previous_page')"
+            :forwardText="core.$t('pagination.next_page')"
+            :pageNumberLabel="core.$t('pagination.page_number')"
+            @updatePage="imageTablePage = $event"
+          >
+            <template slot="empty-state">
+              <NsEmptyState :title="$t('status.no_images')" />
+            </template>
+            <template slot="data">
+              <cv-data-table-row
+                v-for="row in imageTablePage"
+                :key="row.name"
+                :value="row.name"
+              >
+                <cv-data-table-cell class="break-word">{{
+                  row.name
+                }}</cv-data-table-cell>
+                <cv-data-table-cell>{{
+                  row.size
+                }}</cv-data-table-cell>
+                <cv-data-table-cell>{{
+                  row.created
+                }}</cv-data-table-cell>
+              </cv-data-table-row>
+            </template>
+          </NsDataTable>
         </cv-tile>
       </cv-column>
     </cv-row>
@@ -262,42 +263,43 @@
     <cv-row>
       <cv-column>
         <cv-tile light>
-          <div v-if="!loading.getStatus">
-            <NsEmptyState
-              v-if="!status.volumes.length"
-              :title="$t('status.no_volumes')"
-            />
-            <cv-structured-list v-else>
-              <template slot="headings">
-                <cv-structured-list-heading>{{
-                  $t("status.name")
-                }}</cv-structured-list-heading>
-                <cv-structured-list-heading>{{
-                  $t("status.mount")
-                }}</cv-structured-list-heading>
-                <cv-structured-list-heading>{{
-                  $t("status.created")
-                }}</cv-structured-list-heading>
-              </template>
-              <template slot="items">
-                <cv-structured-list-item
-                  v-for="volume in status.volumes"
-                  :key="volume.name"
-                >
-                  <cv-structured-list-data class="break-word">{{
-                    volume.name
-                  }}</cv-structured-list-data>
-                  <cv-structured-list-data class="break-word">{{
-                    volume.mount
-                  }}</cv-structured-list-data>
-                  <cv-structured-list-data>{{
-                    volume.created
-                  }}</cv-structured-list-data>
-                </cv-structured-list-item>
-              </template>
-            </cv-structured-list>
-          </div>
-          <cv-skeleton-text v-else :paragraph="true" :line-count="5" />
+          <NsDataTable
+            :allRows="status.volumes"
+            :columns="volumeI18nColumns"
+            :rawColumns="volumeColumns"
+            :sortable="true"
+            :pageSizes="[10, 25, 50, 100]"
+            :isLoading="loading.getStatus"
+            :skeletonRows="3"
+            :itemsPerPageLabel="core.$t('pagination.items_per_page')"
+            :rangeOfTotalItemsLabel="core.$t('pagination.range_of_total_items')"
+            :ofTotalPagesLabel="core.$t('pagination.of_total_pages')"
+            :backwardText="core.$t('pagination.previous_page')"
+            :forwardText="core.$t('pagination.next_page')"
+            :pageNumberLabel="core.$t('pagination.page_number')"
+            @updatePage="volumeTablePage = $event"
+          >
+            <template slot="empty-state">
+              <NsEmptyState :title="$t('status.no_volumes')" />
+            </template>
+            <template slot="data">
+              <cv-data-table-row
+                v-for="row in volumeTablePage"
+                :key="row.name"
+                :value="row.name"
+              >
+                <cv-data-table-cell class="break-word">{{
+                  row.name
+                }}</cv-data-table-cell>
+                <cv-data-table-cell class="break-word">{{
+                  row.mount
+                }}</cv-data-table-cell>
+                <cv-data-table-cell>{{
+                  row.created
+                }}</cv-data-table-cell>
+              </cv-data-table-row>
+            </template>
+          </NsDataTable>
         </cv-tile>
       </cv-column>
     </cv-row>
@@ -363,6 +365,10 @@ export default {
       config: { configured: false, host: "", port: 0, mode: "hub" },
       vpn: { running: false, sessions: [], ca_expiry: "" },
       status: { instance: "", services: [], images: [], volumes: [] },
+      imageColumns: ["name", "size", "created"],
+      volumeColumns: ["name", "mount", "created"],
+      imageTablePage: [],
+      volumeTablePage: [],
       // Hide the server state until the first answer: a default "stopped" would mislead
       vpnLoaded: false,
       isShownRestartModuleModal: false,
@@ -380,6 +386,12 @@ export default {
   },
   computed: {
     ...mapState(["instanceName", "core", "appName"]),
+    imageI18nColumns() {
+      return this.imageColumns.map((column) => this.$t("status." + column));
+    },
+    volumeI18nColumns() {
+      return this.volumeColumns.map((column) => this.$t("status." + column));
+    },
     vpnTitle() {
       if (!this.config.configured) {
         return this.$t("status.not_configured");
