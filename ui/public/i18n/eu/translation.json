@@ -224,6 +224,7 @@
     "cluster_admin_through_vpn": "cluster-admin bidea sare honetara mugatzen baduzu, ireki VPNaren bidez helbide honetan.",
     "cluster_admin_leader_not_joined": "Leader nodoa ez da hub honen nodo bat: cluster-admin ezin da VPNaren bidez ireki.",
     "cluster_admin_leader_link_down": "Leader nodoaren esteka etenda dago: berrezarri ezazu cluster-admin bidea sare honetara mugatu aurretik.",
+    "cluster_admin_leader_link_starting": "Leader nodoaren esteka abiarazten ari da. Itxaron segundo batzuk.",
     "mode": "Nodo honen rola",
     "mode_hub": "Hub-a",
     "mode_spoke": "Hub baten nodoa",

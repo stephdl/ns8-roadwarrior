@@ -224,6 +224,7 @@
     "cluster_admin_through_vpn": "Si restringe la ruta cluster-admin a esta red, ábrala a través de la VPN en esta dirección.",
     "cluster_admin_leader_not_joined": "El nodo leader no es un nodo de este hub: cluster-admin no puede abrirse a través de la VPN.",
     "cluster_admin_leader_link_down": "El enlace del nodo leader está caído: restablézcalo antes de restringir la ruta cluster-admin a esta red.",
+    "cluster_admin_leader_link_starting": "El enlace del nodo líder se está iniciando. Espere unos segundos.",
     "mode": "Rol de este nodo",
     "mode_hub": "Hub",
     "mode_spoke": "Nodo de un hub",

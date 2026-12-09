@@ -224,6 +224,7 @@
     "cluster_admin_through_vpn": "Si vous restreignez la route cluster-admin à ce réseau, ouvrez-la par le VPN à cette adresse.",
     "cluster_admin_leader_not_joined": "Le nœud leader n'est pas un nœud de ce hub : cluster-admin ne peut pas s'ouvrir par le VPN.",
     "cluster_admin_leader_link_down": "Le lien du nœud leader est coupé : rétablissez-le avant de restreindre la route cluster-admin à ce réseau.",
+    "cluster_admin_leader_link_starting": "Le lien du nœud leader démarre. Attendez quelques secondes.",
     "mode": "Rôle de ce nœud",
     "mode_hub": "Hub",
     "mode_spoke": "Nœud d'un hub",
