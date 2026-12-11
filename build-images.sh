@@ -16,7 +16,7 @@ repobase="${REPOBASE:-ghcr.io/stephdl}"
 reponame="roadwarrior"
 # Node.js 25+ no longer ships Corepack, install it from npm
 # renovate: datasource=npm packageName=corepack
-corepack_version=0.36.0
+corepack_version=0.37.0
 
 # OpenVPN server image, built from openvpn-server/
 buildah bud --layers -t "${repobase}/roadwarrior-server" openvpn-server
