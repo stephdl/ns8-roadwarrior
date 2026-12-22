@@ -44,6 +44,9 @@ agent.set_env("OVPN_NETWORK", request["network"])
 agent.set_env("OVPN_AUTH_MODE", request["auth_mode"])
 agent.set_env("OVPN_USER_DOMAIN", domain)
 agent.set_env("OVPN_TOTP_REQUIRED", str(bool(request.get("totp_required")) and password_mode))
+# The Settings page does not send it yet: a save there must not close the exit
+if "full_tunnel" in request:
+    agent.set_env("OVPN_FULL_TUNNEL", str(bool(request["full_tunnel"])))
 agent.bind_user_domains([domain] if domain else [])
 
 # The nodes join on the cluster VPN address of this node, on a port of the node allocator

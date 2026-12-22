@@ -30,6 +30,8 @@ S2S_CONTAINER = "openvpn-s2s"
 RUNTIME_DIR = "ovpn"
 SERVER_ENV = "ovpn/server.env"
 S2S_ENV = "ovpn/s2s.env"
+# Addresses the exit of the users never reaches, read by ovpn-firewall
+FIREWALL_ENV = "ovpn/firewall.env"
 SPOKE_ENV = "ovpn/spoke.env"
 CCD_DIR = "ovpn/ccd"
 SPOKE_CA = "ovpn/spoke-ca.crt"
@@ -68,6 +70,7 @@ SETTINGS_DEFAULTS = {
     "OVPN_TOTP_REQUIRED": "False",
     "OVPN_EXPOSE_SAMBA": "False",
     "OVPN_EXPOSE_SSH": "False",
+    "OVPN_FULL_TUNNEL": "False",
     "OVPN_SSH_PORTS": "",
     "OVPN_MODE": "hub",
     "OVPN_HUB": "",
@@ -683,7 +686,16 @@ def write_server_runtime(rdb, skip_module=""):
     for _, realm, ip in dcs:
         push_routes.append(f"{ip}/255.255.255.255")
         domains.add(realm)
-    save_json(PUSH_JSON, {"dns_server": server_ip, "routes": push_routes, "domains": sorted(domains)})
+    full_tunnel = is_true(conf["OVPN_FULL_TUNNEL"])
+    save_json(PUSH_JSON, {"dns_server": server_ip, "routes": push_routes, "domains": sorted(domains),
+                          "full_tunnel": full_tunnel})
+    cluster_net = rdb.get("cluster/network") or ""
+    vpn_nets = [net, link["s2s"]] + ([ipaddress.ip_network(cluster_net, strict=False)] if cluster_net else [])
+    write_if_changed(FIREWALL_ENV, env_text({
+        "FW_NODE_ADDRS": " ".join(node_addresses(vpn_nets)),
+        "FW_CLUSTER_NETWORK": cluster_net,
+        "FW_VPN_NETWORK": net.with_prefixlen,
+    }))
 
     server_env = {
         "OVPN_TUN": HUB_RW_TUN,
@@ -694,6 +706,8 @@ def write_server_runtime(rdb, skip_module=""):
         "OVPN_REMOTE": conf["OVPN_HOST"],
         "OVPN_CA_CN": f"{os.environ['MODULE_ID']} {conf['OVPN_HOST']}",
         "AUTH_MODE": conf["OVPN_AUTH_MODE"],
+        # Every session must start again to get or drop the default route
+        "OVPN_FULL_TUNNEL": str(full_tunnel),
     }
     if write_if_changed(SERVER_ENV, env_text(server_env)):
         changed.add(SERVER_UNIT)
@@ -721,6 +735,26 @@ def write_server_runtime(rdb, skip_module=""):
     save_json(AUTH_JSON, auth)
     write_disabled(load_json(ACCOUNTS, {}))
     return changed
+
+
+def node_addresses(vpn_nets):
+    """IPv4 addresses of the node, sorted, without loopback. Empty if they cannot be read: the exit then stays closed.
+
+    vpn_nets are the cluster, user and link networks. Their tun and wg0 addresses exist before
+    the node gets its own, so a list with none outside them is empty too.
+    """
+    try:
+        ifaces = json.loads(subprocess.run(["ip", "-j", "-4", "addr"], capture_output=True, text=True, check=True).stdout)
+    except (OSError, subprocess.CalledProcessError, ValueError) as exc:
+        log(agent.SD_WARNING + f"cannot read the addresses of the node, the Internet exit stays closed: {exc}")
+        return []
+    # 127.0.0.0/8 is refused by its range already
+    addrs = {ipaddress.ip_address(info["local"]) for iface in ifaces for info in iface.get("addr_info", [])
+             if "local" in info and not ipaddress.ip_address(info["local"]).is_loopback}
+    if not any(all(addr not in vpn_net for vpn_net in vpn_nets) for addr in addrs):
+        log(agent.SD_WARNING + "the node has no address of its own yet, the Internet exit stays closed")
+        return []
+    return [str(addr) for addr in sorted(addrs)]
 
 
 def write_s2s_runtime(link, spokes, dcs_by_spoke):
@@ -761,6 +795,9 @@ def apply_runtime(changed):
         subprocess.run(["systemctl", "--user", "try-restart", unit], check=False)
     if mode() == "hub":
         subprocess.run(["systemctl", "--user", "reload", DNS_UNIT], check=False)
+        # Always reload: a start of openvpn-spoke may have written firewall.env before the pod read it
+        if server_running() and podman_exec("ovpn-firewall", check=False).returncode != 0:
+            log(agent.SD_WARNING + "cannot reload the forward rules of the hub pod: the old rules stay")
 
 
 def podman_exec(*args, check=True, input=None, container=CONTAINER):

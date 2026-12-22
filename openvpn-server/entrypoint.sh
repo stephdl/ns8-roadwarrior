@@ -24,6 +24,8 @@ case "$1" in
 openvpn)
     ovpn-pki init
     mkdir -p /etc/openvpn/run
+    # A new pod has no rules: load them before the tunnel exists
+    ovpn-firewall
     if [ "${AUTH_MODE}" = "certificate_password" ]; then
         auth_lines="auth-user-pass-verify /usr/local/bin/ovpn-auth via-file
 auth-gen-token 43200 external-auth
@@ -71,19 +73,8 @@ s2s)
     . /run/ovpn/s2s.env
     ovpn-pki s2s-init
     mkdir -p /etc/openvpn/run
-    # The user tunnel may open connections to the nodes, nothing else crosses the hub:
-    # users never reach each other, and a node never opens a connection to a user.
-    nft -f - <<EOF
-table inet roadwarrior
-delete table inet roadwarrior
-table inet roadwarrior {
-    chain forward {
-        type filter hook forward priority filter; policy drop;
-        ct state established,related accept
-        iifname "${RW_TUN}" oifname "${S2S_TUN}" accept
-    }
-}
-EOF
+    # A restart of the link server alone reloads the rules and keeps the exit open
+    ovpn-firewall
     route_lines=""
     for route in ${S2S_ROUTES}; do
         route_lines="${route_lines}route ${route%/*} ${route#*/}

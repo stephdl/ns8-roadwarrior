@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
-# Site-to-site server of a hub: the nodes join it, the forward rules of the pod live with it.
+# Site-to-site server of a hub: the nodes join it. It reloads the forward rules of the pod at start,
+# the user server loads them first in a new pod.
 
 [Unit]
 Description=Podman openvpn-s2s.service

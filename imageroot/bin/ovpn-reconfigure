@@ -42,6 +42,7 @@ else:
         "totp_required": om.is_true(conf["OVPN_TOTP_REQUIRED"]),
         "expose_samba": om.is_true(conf["OVPN_EXPOSE_SAMBA"]),
         "expose_ssh": om.is_true(conf["OVPN_EXPOSE_SSH"]),
+        "full_tunnel": om.is_true(conf["OVPN_FULL_TUNNEL"]),
     }
 # Errors an original instance on the same node causes, and that its removal clears:
 # its tun holds the network or the link address. A missing hub comes back with a restore of the hub.

@@ -13,6 +13,7 @@
             "totp_required": false,
             "expose_samba": true,
             "expose_ssh": false,
+            "full_tunnel": false,
             "mode": "hub"
         },
         {
@@ -64,6 +65,10 @@
         "expose_ssh": {
             "type": "boolean",
             "description": "Open SSH of this node to the VPN clients"
+        },
+        "full_tunnel": {
+            "type": "boolean",
+            "description": "Send all the traffic of the users through the hub, which reaches the Internet from its node. Omitted: the saved value stays."
         },
         "mode": {
             "type": "string",
