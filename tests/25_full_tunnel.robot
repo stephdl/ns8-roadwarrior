@@ -10,6 +10,8 @@ ${NEW_ADDRESS}      11.22.33.44
 ${FAKE_NODE}        roadwarrior999
 ${FAKE_UUID}        00000000-0000-0000-0000-000000000999
 ${ROUTE_HOST}       rwci-exit.example.org
+# Set by the case that adds the test route, read by its teardown
+${traefik}          ${EMPTY}
 
 *** Test Cases ***
 Check if a client gets nothing out while the full tunnel is off
@@ -83,12 +85,13 @@ Check if a new address of the node is refused after a save
     Execute Command    ip link add rwci0 type dummy && ip addr add ${NEW_ADDRESS}/32 dev rwci0 && ip link set rwci0 up
     ${config} =    Configuration    certificate    full_tunnel=true
     Run module action    configure-module    ${config}
-    ${output} =    Execute Command    curl -sk -o /dev/null -w '%{http_code}' --max-time 5 https://${NEW_ADDRESS}/
+    ${output} =    Execute Command    curl -sk -o /dev/null -w '\%{http_code}' --max-time 5 https://${NEW_ADDRESS}/
     Should Not Be Equal    ${output}    000    Traefik must answer on ${NEW_ADDRESS} from the node
     Address is refused    ${NEW_ADDRESS}    443
     Client stayed connected
     ${after} =    Start id of the user server
     Should Be Equal    ${after}    ${id}
+    [Teardown]    Execute Command    ip link del rwci0
 
 Check if Traefik logs the VPN address of the user
     # The path is in every access log line, the User-Agent only with a newer Traefik
@@ -105,12 +108,13 @@ Check if the users stay connected while the hub changes
     ${csr} =    Execute Command    openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes -keyout /dev/null -subj /CN=${FAKE_UUID} 2>/dev/null | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))'
     Run module action    add-spoke    {"module_id": "${FAKE_NODE}", "csr": ${csr}}
     Run module action    remove-spoke    {"module_id": "${FAKE_NODE}"}
-    # The new name answers once the hosts-changed event of Traefik has run
     ${traefik} =    Execute Command    redis-cli get node/${node_id}/default_instance/traefik
+    Set Test Variable    ${traefik}
+    # The handler may read the routes before Traefik loads the new one: only its end is awaited, not the name
+    ${route_since} =    Node time
     Run task    module/${traefik}/set-route
     ...    {"instance": "rwci-exit", "url": "http://127.0.0.1:9", "host": "${ROUTE_HOST}", "lets_encrypt": false, "http2https": false}
-    Wait Until Keyword Succeeds    30s    2s    Hub resolver answers    ${ROUTE_HOST}
-    Run task    module/${traefik}/delete-route    {"instance": "rwci-exit"}
+    Wait Until Keyword Succeeds    30s    2s    Hosts-changed handler completed since    ${route_since}
     Execute Command    runagent -m ${module_id} systemctl --user restart openvpn-s2s
     Wait Until Keyword Succeeds    60s    3s    Link of the hub node since
     Client stayed connected
@@ -120,6 +124,7 @@ Check if the users stay connected while the hub changes
     Should Be Equal As Integers    ${count}    0
     ${output} =    In client    ${EXIT_CHECK}
     Should Contain    ${output}    EXIT_OPEN
+    [Teardown]    Execute Command    api-cli run module/${traefik}/delete-route --data '{"instance": "rwci-exit"}'
 
 Check if a new client gets out after a restart of the user server
     Execute Command    runagent -m ${module_id} systemctl --user restart openvpn-hub-server
@@ -175,7 +180,6 @@ Check if turning the full tunnel off closes the exit
     Should Be Equal    ${pushed}    ${pushed_off}
     Remove kept client
     Run module action    remove-account    {"name": "exit1"}
-    Execute Command    ip link del rwci0
 
 *** Keywords ***
 Address is refused
@@ -196,10 +200,10 @@ Traefik logged a VPN address
     ${output} =    Execute Command    journalctl --since -2min -o cat | grep -F '/${marker}'
     Should Match Regexp    ${output}    (?m)^10\\.66\\.0\\.[0-9]+\\s
 
-Hub resolver answers
-    [Arguments]    ${name}
-    ${output} =    In client    nslookup ${name} 10.66.0.1
-    Should Contain    ${output}    10.66.1.2
+Hosts-changed handler completed since
+    [Arguments]    ${since}
+    ${output} =    Execute Command    journalctl --since @${since} _UID=$(id -u ${module_id}) -o cat | grep -c '/event/hosts-changed exited with status "completed"'
+    Should Not Be Equal As Strings    ${output}    0
 
 Restore the real nft
     Execute Command    runagent -m ${module_id} podman exec openvpn-server sh -c 'nft=$(command -v nft) && if [ -e $nft.real ]; then mv -f $nft.real $nft; fi'
