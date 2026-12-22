@@ -45,8 +45,8 @@ Validation error of
     RETURN    ${error}
 
 Configuration
-    [Arguments]    ${auth_mode}    ${user_domain}=    ${expose_ssh}=false
-    RETURN    {"host": "${node_ip}", "port": 11950, "network": "10.66.0.0/24", "auth_mode": "${auth_mode}", "user_domain": "${user_domain}", "totp_required": false, "expose_samba": false, "expose_ssh": ${expose_ssh}}
+    [Arguments]    ${auth_mode}    ${user_domain}=    ${expose_ssh}=false    ${full_tunnel}=false
+    RETURN    {"host": "${node_ip}", "port": 11950, "network": "10.66.0.0/24", "auth_mode": "${auth_mode}", "user_domain": "${user_domain}", "totp_required": false, "expose_samba": false, "expose_ssh": ${expose_ssh}, "full_tunnel": ${full_tunnel}}
 
 Save profile
     [Arguments]    ${name}
@@ -102,3 +102,56 @@ Link of the hub node since
     ${spokes} =    Evaluate    json.loads($spokes)    modules=json
     Should Be True    ${spokes}[0][connected]
     RETURN    ${spokes}[0][connected_since]
+
+Connect kept client
+    [Documentation]    The client stays up after the call, for the next cases to run commands in it
+    [Arguments]    ${profile}
+    ${output} =    Execute Command    RW_KEEP_CLIENT=1 bash /root/vpn-client.sh ${client_image} /root/rw-${profile}.ovpn 2>&1
+    Should Contain    ${output}    connected
+
+In client
+    [Documentation]    Run a shell command in the kept client. The command must not hold a single quote.
+    [Arguments]    ${command}
+    ${output} =    Execute Command    podman exec rw-client sh -c '${command}' 2>&1
+    RETURN    ${output}
+
+Remove kept client
+    Execute Command    podman rm -f rw-client
+
+Client stayed connected
+    ${running} =    Execute Command    podman inspect -f '{{.State.Running}}' rw-client
+    Should Be Equal    ${running}    true    the client stopped
+    ${output} =    Execute Command    podman logs rw-client 2>&1 | grep -c 'Initialization Sequence Completed'
+    Should Be Equal As Strings    ${output}    1    the client connected again
+
+Pushed options
+    [Documentation]    Sorted routes and DNS options the server pushed to the kept client
+    ${log} =    Execute Command    podman logs rw-client 2>&1 | grep -o "PUSH_REPLY,[^']*"
+    Should Not Be Empty    ${log}    no PUSH_REPLY in the client log
+    ${options} =    Evaluate
+    ...    sorted({o.strip() for o in $log.replace(chr(10), ",").split(",") if re.match(r"(route |dhcp-option |dns |redirect-gateway|block-outside-dns)", o.strip())})
+    ...    modules=re
+    RETURN    ${options}
+
+Exit counter
+    [Arguments]    ${name}
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server nft list counter inet roadwarrior ${name} | grep -o 'packets [0-9]*' | cut -d' ' -f2
+    Should Match Regexp    ${output}    ^[0-9]+$    counter ${name} not found
+    ${value} =    Convert To Integer    ${output}
+    RETURN    ${value}
+
+Start id of the user server
+    ${output} =    Execute Command    runagent -m ${module_id} systemctl --user show -p InvocationID --value openvpn-hub-server
+    Should Not Be Empty    ${output}
+    RETURN    ${output}
+
+Starts of the user server since
+    [Documentation]    How many times the user manager of the module started the user server since ${since}, in seconds of the node clock
+    [Arguments]    ${since}
+    ${output} =    Execute Command    journalctl --since @${since} _UID=$(id -u ${module_id}) USER_UNIT=openvpn-hub-server.service -o cat | grep -c '^Started'
+    ${count} =    Convert To Integer    ${output}
+    RETURN    ${count}
+
+Node time
+    ${output} =    Execute Command    date +%s
+    RETURN    ${output}

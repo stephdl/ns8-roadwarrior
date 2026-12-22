@@ -3,6 +3,10 @@ Documentation    Backup and in place restore keep the PKI and the accounts
 Resource    roadwarrior.resource
 
 *** Test Cases ***
+Turn on the full tunnel before the backup
+    ${config} =    Configuration    certificate_password    rwci.test    full_tunnel=true
+    Run module action    configure-module    ${config}
+
 Record the PKI before the backup
     ${ca} =    Fingerprint    ca.crt
     ${cert} =    Fingerprint    issued/rwci.crt
@@ -64,6 +68,12 @@ Check if the restore keeps the CA, the certificates and the accounts
     Should Contain    ${accounts}    "name": "rwci"
     Should Contain    ${accounts}    "totp_enrolled": true
 
+Check if the restore keeps the full tunnel
+    Wait Until Keyword Succeeds    120 seconds    5 seconds    Server is running
+    ${config} =    Run task    module/${module_id}/get-configuration    {}
+    Should Be Equal    ${config}[full_tunnel]    ${TRUE}
+    Wait Until Keyword Succeeds    30 seconds    3 seconds    Exit rules are loaded
+
 Check if a profile made before the backup still connects
     Wait Until Keyword Succeeds    120 seconds    5 seconds    Server is running
     # The account has an authenticator: the client gets the code challenge, which proves
@@ -76,3 +86,10 @@ Remove the test backup
     IF    ${repository_created}
         Run task    cluster/remove-backup-repository    {"id":"${repository}"}
     END
+
+*** Keywords ***
+Exit rules are loaded
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server nft list chain inet roadwarrior exit
+    Should Contain    ${output}    accept
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server nft list chain inet roadwarrior exit_nat
+    Should Contain    ${output}    masquerade

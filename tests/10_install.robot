@@ -54,6 +54,11 @@ Update roadwarrior to the image under test
     Skip If    '${SCENARIO}' != 'update'    scenario is ${SCENARIO}, nothing to update
     ${config} =    Run task    module/${module_id}/get-configuration    {}
     ${ca} =    Fingerprint    ca.crt
+    # A client of the stable release records what it gets, to compare after the update
+    Run module action    add-account    {"name": "rwupdate"}
+    Save profile    rwupdate
+    Connect kept client    rwupdate
+    ${pushed} =    Pushed options
     ${rc} =    Execute Command
     ...    api-cli run update-module --data '{"force":true,"module_url":"${IMAGE_URL}","instances":["${module_id}"]}'
     ...    return_rc=True  return_stdout=False
@@ -69,11 +74,17 @@ Update roadwarrior to the image under test
     FOR    ${key}    IN    host    port    network    auth_mode    user_domain    totp_required    expose_samba    expose_ssh    mode
         Should Be Equal    ${after}[${key}]    ${config}[${key}]    ${key} changed during the update
     END
+    Should Be Equal    ${after}[full_tunnel]    ${FALSE}
     ${ca_after} =    Fingerprint    ca.crt
     Should Be Equal    ${ca_after}    ${ca}    the update must keep the CA
     ${output} =    Execute Command    runagent -m ${module_id} systemctl --user is-active openvpn-hub openvpn-hub-server openvpn-hub-dns openvpn-s2s openvpn-spoke
     Should Be Equal    ${output}    active\nactive\nactive\nactive\nactive
     Wait Until Keyword Succeeds    60s    3s    Spoke is connected
+    Connect kept client    rwupdate
+    ${pushed_after} =    Pushed options
+    Should Be Equal    ${pushed_after}    ${pushed}    the update changed the routes or the DNS of the clients
+    # 30_password changes the login mode, which needs no account left
+    [Teardown]    Remove the update account
 
 Check if the hub gives the URL of cluster-admin through the VPN
     # The single node of the test is the leader
@@ -105,6 +116,12 @@ Check if the SSH port of the node is found
     Should Contain    ${output}    "ssh_ports": ["22/tcp"]
 
 *** Keywords ***
+Remove the update account
+    Remove kept client
+    IF    '${SCENARIO}' == 'update'
+        Execute Command    api-cli run module/${module_id}/remove-account --data '{"name": "rwupdate"}'
+    END
+
 Spoke is connected
     ${spokes} =    Run module action    list-spokes
     ${spokes} =    Evaluate    json.loads($spokes)    modules=json
