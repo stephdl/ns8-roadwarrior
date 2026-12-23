@@ -4,7 +4,8 @@
 #
 
 FROM docker.io/library/alpine:3.25.1
-RUN apk add --no-cache \
+# The base image keeps old packages until its next release: take the security fixes now
+RUN apk upgrade --no-cache && apk add --no-cache \
         openvpn \
         easy-rsa \
         dnsmasq \
