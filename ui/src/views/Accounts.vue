@@ -178,6 +178,13 @@
                         :label="$t('accounts.login_history')"
                       />
                     </cv-overflow-menu-item>
+                    <NsMenuDivider />
+                    <cv-overflow-menu-item @click="showEditModal(row)">
+                      <NsMenuItem
+                        :icon="Edit20"
+                        :label="$t('accounts.edit_account')"
+                      />
+                    </cv-overflow-menu-item>
                     <cv-overflow-menu-item
                       v-if="passwordMode"
                       :disabled="row.disabled"
@@ -192,9 +199,12 @@
                         "
                       />
                     </cv-overflow-menu-item>
+                    <!-- Red only when the user cannot log in without it -->
                     <cv-overflow-menu-item
                       v-if="passwordMode && row.totp_enrolled"
                       :disabled="row.disabled"
+                      :danger="totpRequired"
+                      :class="{ 'cut-off': totpRequired }"
                       @click="showResetTotpModal(row)"
                     >
                       <NsMenuItem
@@ -202,8 +212,11 @@
                         :label="$t('accounts.reset_totp')"
                       />
                     </cv-overflow-menu-item>
+                    <NsMenuDivider />
                     <cv-overflow-menu-item
                       v-if="row.connected"
+                      danger
+                      class="cut-off"
                       @click="killSession(row)"
                     >
                       <NsMenuItem
@@ -211,28 +224,15 @@
                         :label="$t('accounts.disconnect')"
                       />
                     </cv-overflow-menu-item>
-                    <cv-overflow-menu-item @click="showExpiryModal(row)">
-                      <NsMenuItem
-                        :icon="Calendar20"
-                        :label="$t('accounts.change_expiry')"
-                      />
-                    </cv-overflow-menu-item>
-                    <cv-overflow-menu-item @click="showRightsModal(row)">
-                      <NsMenuItem
-                        :icon="Network_320"
-                        :label="$t('accounts.change_rights')"
-                      />
-                    </cv-overflow-menu-item>
                     <cv-overflow-menu-item
-                      :disabled="row.disabled || row.certificate === 'revoked'"
-                      @click="showRenewModal(row)"
+                      :danger="!row.disabled"
+                      :class="{ 'cut-off': !row.disabled }"
+                      @click="
+                        row.disabled
+                          ? enableAccount(row)
+                          : showDisableModal(row)
+                      "
                     >
-                      <NsMenuItem
-                        :icon="Renew20"
-                        :label="$t('accounts.renew')"
-                      />
-                    </cv-overflow-menu-item>
-                    <cv-overflow-menu-item @click="toggleAccount(row)">
                       <NsMenuItem
                         :icon="Power20"
                         :label="
@@ -242,8 +242,23 @@
                         "
                       />
                     </cv-overflow-menu-item>
+                    <cv-overflow-menu-item
+                      :disabled="row.disabled || row.certificate === 'revoked'"
+                      danger
+                      class="cut-off"
+                      @click="showRenewModal(row)"
+                    >
+                      <NsMenuItem
+                        :icon="Renew20"
+                        :label="$t('accounts.renew')"
+                      />
+                    </cv-overflow-menu-item>
                     <NsMenuDivider />
-                    <cv-overflow-menu-item danger @click="showRemoveModal(row)">
+                    <cv-overflow-menu-item
+                      danger
+                      class="cut-off"
+                      @click="showRemoveModal(row)"
+                    >
                       <NsMenuItem
                         :icon="TrashCan20"
                         :label="$t('accounts.remove')"
@@ -306,27 +321,35 @@
             ref="name"
             @keydown.enter="addAccount"
           />
-          <cv-date-picker
-            kind="single"
-            :cal-options="calOptions"
-            :placeholder="datePlaceholder"
-            :pattern="datePattern"
-            :date-label="$t('accounts.last_day')"
-            :invalid-message="$t(error.expires_at)"
-            v-model="newLastDay"
-          />
-          <p class="bx--form__helper-text mg-bottom-sm">
-            {{ $t("accounts.last_day_helper") }}
-          </p>
-          <NsButton
-            v-if="newLastDay"
-            type="button"
-            kind="ghost"
-            size="small"
-            :disabled="loading.addAccount"
-            @click="newLastDay = ''"
-            >{{ $t("accounts.no_end_date") }}</NsButton
+          <!-- cv-date-picker has no disabled prop: the fieldset disables its input -->
+          <fieldset
+            class="date-fieldset"
+            :disabled="loading.listDomainUsers || loading.addAccount"
           >
+            <div class="date-row">
+              <cv-date-picker
+                kind="single"
+                :cal-options="calOptions"
+                :placeholder="datePlaceholder"
+                :pattern="datePattern"
+                :date-label="$t('accounts.last_day')"
+                :invalid-message="$t(error.expires_at)"
+                v-model="newLastDay"
+              />
+              <NsButton
+                v-if="newLastDay"
+                type="button"
+                kind="ghost"
+                size="field"
+                class="no-end-date"
+                @click="newLastDay = ''"
+                >{{ $t("accounts.no_end_date") }}</NsButton
+              >
+            </div>
+            <p class="bx--form__helper-text mg-bottom-sm">
+              {{ $t("accounts.last_day_helper") }}
+            </p>
+          </fieldset>
           <div class="mg-top">
             <NsToggle
               value="newAllowInternet"
@@ -490,46 +513,46 @@
       }}</template>
       <template slot="primary-button">{{ $t("accounts.reset") }}</template>
     </NsModal>
-    <!-- end date -->
+    <!-- end date and permissions -->
     <NsModal
       size="default"
-      :visible="isShownExpiryModal"
-      :primary-button-disabled="
-        loading.setAccountExpiry || expiryLastDay === expiryInitialDay
-      "
-      :isLoading="loading.setAccountExpiry"
-      @modal-hidden="isShownExpiryModal = false"
-      @primary-click="setAccountExpiry"
+      :visible="isShownEditModal"
+      :primary-button-disabled="editSaving || !editSavable"
+      :isLoading="editSaving"
+      @modal-hidden="isShownEditModal = false"
+      @primary-click="saveAccount"
     >
       <template slot="title">{{
-        $t("accounts.change_expiry_title", { name: currentAccount })
+        $t("accounts.edit_title", { name: currentAccount })
       }}</template>
       <template slot="content">
-        <cv-form @submit.prevent="setAccountExpiry" class="expiry-form">
-          <p class="mg-bottom">
-            {{ $t("accounts.change_expiry_description") }}
-          </p>
-          <cv-date-picker
-            kind="single"
-            :cal-options="calOptions"
-            :placeholder="datePlaceholder"
-            :pattern="datePattern"
-            :date-label="$t('accounts.last_day')"
-            :invalid-message="$t(error.expires_at)"
-            v-model="expiryLastDay"
-          />
-          <p class="bx--form__helper-text mg-bottom-sm">
-            {{ $t("accounts.last_day_helper") }}
-          </p>
-          <NsButton
-            v-if="expiryLastDay"
-            type="button"
-            kind="ghost"
-            size="small"
-            :disabled="loading.setAccountExpiry"
-            @click="expiryLastDay = ''"
-            >{{ $t("accounts.no_end_date") }}</NsButton
-          >
+        <cv-form @submit.prevent="saveAccount">
+          <p class="mg-bottom">{{ $t("accounts.edit_description") }}</p>
+          <fieldset class="date-fieldset" :disabled="editSaving">
+            <div class="date-row">
+              <cv-date-picker
+                kind="single"
+                :cal-options="calOptions"
+                :placeholder="datePlaceholder"
+                :pattern="datePattern"
+                :date-label="$t('accounts.last_day')"
+                :invalid-message="$t(error.expires_at)"
+                v-model="expiryLastDay"
+              />
+              <NsButton
+                v-if="expiryLastDay"
+                type="button"
+                kind="ghost"
+                size="field"
+                class="no-end-date"
+                @click="expiryLastDay = ''"
+                >{{ $t("accounts.no_end_date") }}</NsButton
+              >
+            </div>
+            <p class="bx--form__helper-text mg-bottom-sm">
+              {{ $t("accounts.last_day_helper") }}
+            </p>
+          </fieldset>
           <NsInlineNotification
             v-if="error.setAccountExpiry"
             kind="error"
@@ -537,66 +560,54 @@
             :description="error.setAccountExpiry"
             :showCloseButton="false"
           />
-        </cv-form>
-      </template>
-      <template slot="secondary-button">{{
-        core.$t("common.cancel")
-      }}</template>
-      <template slot="primary-button">{{ $t("accounts.save") }}</template>
-    </NsModal>
-    <!-- what the account reaches -->
-    <NsModal
-      size="default"
-      :visible="isShownRightsModal"
-      :primary-button-disabled="loading.setAccountRights || !rightsSavable"
-      :isLoading="loading.setAccountRights"
-      @modal-hidden="isShownRightsModal = false"
-      @primary-click="setAccountRights"
-    >
-      <template slot="title">{{
-        $t("accounts.change_rights_title", { name: currentAccount })
-      }}</template>
-      <template slot="content">
-        <cv-form @submit.prevent="setAccountRights">
-          <!-- Both toggles disabled: nothing can change -->
-          <p v-if="internetUsable || lanUsable" class="mg-bottom">
-            {{ $t("accounts.change_rights_description") }}
-          </p>
-          <NsToggle
-            value="rightsAllowInternet"
-            :label="$t('accounts.allow_internet')"
-            v-model="rightsAllowInternetShown"
-            :disabled="loading.setAccountRights || !internetUsable"
-            class="mg-bottom-sm"
-          >
-            <template slot="text-left">{{ $t("settings.disabled") }}</template>
-            <template slot="text-right">{{ $t("settings.enabled") }}</template>
-          </NsToggle>
-          <p
-            v-if="hubSettingsRead && !fullTunnel"
-            class="bx--form__helper-text"
-          >
-            {{ $t(rightWhenOn(savedRights.allow_internet)) }}
-          </p>
-          <p v-else class="bx--form__helper-text">
-            {{ $t("accounts.allow_internet_helper") }}
-          </p>
-          <NsToggle
-            value="rightsAllowLan"
-            :label="$t('accounts.allow_lan')"
-            v-model="rightsAllowLanShown"
-            :disabled="loading.setAccountRights || !lanUsable"
-            class="mg-top mg-bottom-sm"
-          >
-            <template slot="text-left">{{ $t("settings.disabled") }}</template>
-            <template slot="text-right">{{ $t("settings.enabled") }}</template>
-          </NsToggle>
-          <p v-if="hubSettingsRead && !lanAccess" class="bx--form__helper-text">
-            {{ $t(rightWhenOn(savedRights.allow_lan)) }}
-          </p>
-          <p v-else class="bx--form__helper-text">
-            {{ $t("accounts.allow_lan_helper") }}
-          </p>
+          <div class="mg-top">
+            <NsToggle
+              value="rightsAllowInternet"
+              :label="$t('accounts.allow_internet')"
+              v-model="rightsAllowInternetShown"
+              :disabled="editSaving || !internetUsable"
+              class="mg-bottom-sm"
+            >
+              <template slot="text-left">{{
+                $t("settings.disabled")
+              }}</template>
+              <template slot="text-right">{{
+                $t("settings.enabled")
+              }}</template>
+            </NsToggle>
+            <p
+              v-if="hubSettingsRead && !fullTunnel"
+              class="bx--form__helper-text"
+            >
+              {{ $t(rightWhenOn(savedRights.allow_internet)) }}
+            </p>
+            <p v-else class="bx--form__helper-text">
+              {{ $t("accounts.allow_internet_helper") }}
+            </p>
+            <NsToggle
+              value="rightsAllowLan"
+              :label="$t('accounts.allow_lan')"
+              v-model="rightsAllowLanShown"
+              :disabled="editSaving || !lanUsable"
+              class="mg-top mg-bottom-sm"
+            >
+              <template slot="text-left">{{
+                $t("settings.disabled")
+              }}</template>
+              <template slot="text-right">{{
+                $t("settings.enabled")
+              }}</template>
+            </NsToggle>
+            <p
+              v-if="hubSettingsRead && !lanAccess"
+              class="bx--form__helper-text"
+            >
+              {{ $t(rightWhenOn(savedRights.allow_lan)) }}
+            </p>
+            <p v-else class="bx--form__helper-text">
+              {{ $t("accounts.allow_lan_helper") }}
+            </p>
+          </div>
           <NsInlineNotification
             v-if="error.setAccountRights"
             kind="error"
@@ -610,6 +621,27 @@
         core.$t("common.cancel")
       }}</template>
       <template slot="primary-button">{{ $t("accounts.save") }}</template>
+    </NsModal>
+    <!-- disable account -->
+    <NsModal
+      size="default"
+      kind="danger"
+      :visible="isShownDisableModal"
+      :primary-button-disabled="loading.disableAccount"
+      :isLoading="loading.disableAccount"
+      @modal-hidden="isShownDisableModal = false"
+      @primary-click="disableAccount"
+    >
+      <template slot="title">{{
+        $t("accounts.disable_title", { name: currentAccount })
+      }}</template>
+      <template slot="content">
+        <p>{{ $t("accounts.disable_description") }}</p>
+      </template>
+      <template slot="secondary-button">{{
+        core.$t("common.cancel")
+      }}</template>
+      <template slot="primary-button">{{ $t("accounts.disable") }}</template>
     </NsModal>
     <!-- renew certificate -->
     <NsModal
@@ -745,6 +777,7 @@ import {
 import ModuleTask from "@/mixins/moduleTask";
 import SpokeEmptyState from "@/components/SpokeEmptyState.vue";
 import { createSealKey, openSealed } from "@/lib/seal";
+import { calendarOptions } from "@/lib/calendar";
 import {
   lastDayToExpiresAt,
   lastSecond,
@@ -756,8 +789,7 @@ import Logout20 from "@carbon/icons-vue/es/logout/20";
 import RecentlyViewed20 from "@carbon/icons-vue/es/recently-viewed/20";
 import Power20 from "@carbon/icons-vue/es/power/20";
 import Renew20 from "@carbon/icons-vue/es/renew/20";
-import Calendar20 from "@carbon/icons-vue/es/calendar/20";
-import Network_320 from "@carbon/icons-vue/es/network--3/20";
+import Edit20 from "@carbon/icons-vue/es/edit/20";
 
 export default {
   name: "Accounts",
@@ -786,19 +818,19 @@ export default {
       RecentlyViewed20,
       Power20,
       Renew20,
-      Calendar20,
-      Network_320,
+      Edit20,
       isShownRenewModal: false,
-      isShownExpiryModal: false,
+      isShownEditModal: false,
+      isShownDisableModal: false,
       newLastDay: "",
       expiryLastDay: "",
       expiryInitialDay: "",
+      expiryFailed: false,
       hubSettingsRead: false,
       fullTunnel: false,
       lanAccess: false,
       newAllowInternet: true,
       newAllowLan: true,
-      isShownRightsModal: false,
       rightsAllowInternet: true,
       rightsAllowLan: true,
       rightsInitial: { allow_internet: true, allow_lan: true },
@@ -811,9 +843,6 @@ export default {
       historyColumns: ["time", "event", "address", "detail"],
       historyFrom: "",
       historyTo: "",
-      calOptions: {
-        dateFormat: "Y-m-d",
-      },
       isShownHistoryModal: false,
       configured: false,
       hub: "",
@@ -844,6 +873,7 @@ export default {
         renewAccount: false,
         setAccountExpiry: false,
         setAccountRights: false,
+        disableAccount: false,
         getLoginHistory: false,
         downloadAllHistory: false,
       },
@@ -866,6 +896,10 @@ export default {
   },
   computed: {
     ...mapState(["instanceName", "core", "appName"]),
+    // A new object only when the language changes: cv-date-picker rebuilds its calendar then
+    calOptions() {
+      return calendarOptions(this.$i18n.locale);
+    },
     passwordMode() {
       return this.authMode === "certificate_password";
     },
@@ -934,6 +968,15 @@ export default {
     // After a failure the same values may be sent again
     rightsSavable() {
       return this.rightsChanged || this.rightsFailed;
+    },
+    expirySavable() {
+      return this.expiryLastDay !== this.expiryInitialDay || this.expiryFailed;
+    },
+    editSavable() {
+      return this.expirySavable || this.rightsSavable;
+    },
+    editSaving() {
+      return this.loading.setAccountExpiry || this.loading.setAccountRights;
     },
     // The freshest saved rights of the account in the modal
     savedRights() {
@@ -1439,32 +1482,75 @@ export default {
         )
       );
     },
-    showExpiryModal(row) {
+    showEditModal(row) {
       this.currentAccount = row.name;
       this.expiryInitialDay = expiresAtToLastDay(row.expires_at);
       this.expiryLastDay = this.expiryInitialDay;
+      this.expiryFailed = false;
+      this.rightsInitial = {
+        allow_internet: row.allow_internet,
+        allow_lan: row.allow_lan,
+      };
+      this.rightsAllowInternet = row.allow_internet;
+      this.rightsAllowLan = row.allow_lan;
+      this.rightsFailed = false;
       this.error.expires_at = "";
       this.error.setAccountExpiry = "";
-      this.isShownExpiryModal = true;
+      this.error.setAccountRights = "";
+      this.isShownEditModal = true;
     },
-    setAccountExpiry() {
-      // An unchanged day must not round a time set from the API
-      if (this.expiryLastDay === this.expiryInitialDay) {
+    saveAccount() {
+      // Same condition as the Save button: Enter in the date field calls this too
+      if (!this.editSavable || this.editSaving) {
         return;
       }
-      this.loading.setAccountExpiry = true;
       this.error.expires_at = "";
       this.error.setAccountExpiry = "";
+      this.error.setAccountRights = "";
+      // The date goes first: a refused date must stop the permissions
+      if (this.expirySavable) {
+        this.setAccountExpiry();
+      } else {
+        this.setAccountRights(false);
+      }
+    },
+    // The generic error has no final period
+    addNote(message, key) {
+      const end = /[.!?:]$/.test(message) ? " " : ". ";
+      return message + end + this.$t(key);
+    },
+    editSaved() {
+      this.isShownEditModal = false;
+      this.listAccountsTwice();
+    },
+    setAccountExpiry() {
+      // An unchanged day is never sent, unless it failed: it would round a time set from the API
+      const lastDay = this.expiryLastDay;
+      this.loading.setAccountExpiry = true;
+      const failed = (message) => {
+        this.loading.setAccountExpiry = false;
+        this.expiryFailed = true;
+        this.error.setAccountExpiry = this.rightsSavable
+          ? this.addNote(message, "accounts.rights_not_sent")
+          : message;
+        // The date may be saved even if the action failed later
+        this.listAccounts();
+      };
       this.runModuleTask({
         action: "set-account-expiry",
         data: {
           name: this.currentAccount,
-          expires_at: lastDayToExpiresAt(this.expiryLastDay),
+          expires_at: lastDayToExpiresAt(lastDay),
         },
         completed: () => {
           this.loading.setAccountExpiry = false;
-          this.isShownExpiryModal = false;
-          this.listAccountsTwice();
+          this.expiryInitialDay = lastDay;
+          this.expiryFailed = false;
+          if (this.rightsSavable) {
+            this.setAccountRights(true);
+          } else {
+            this.editSaved();
+          }
         },
         validationFailed: (errors) => {
           this.loading.setAccountExpiry = false;
@@ -1476,43 +1562,28 @@ export default {
             );
           }
         },
-        aborted: (message) => {
-          this.error.setAccountExpiry = message;
-          this.loading.setAccountExpiry = false;
-        },
-        failed: (message) => {
-          this.error.setAccountExpiry = message;
-          this.loading.setAccountExpiry = false;
-        },
+        aborted: failed,
+        failed,
       });
     },
-    showRightsModal(row) {
-      this.currentAccount = row.name;
-      this.rightsInitial = {
-        allow_internet: row.allow_internet,
-        allow_lan: row.allow_lan,
-      };
-      this.rightsAllowInternet = row.allow_internet;
-      this.rightsAllowLan = row.allow_lan;
-      this.error.setAccountRights = "";
-      this.rightsFailed = false;
-      this.isShownRightsModal = true;
-    },
-    setAccountRights() {
-      // Same condition as the Save button: Enter in the form calls this too
-      if (!this.rightsSavable || this.loading.setAccountRights) {
-        return;
-      }
+    setAccountRights(afterExpiry) {
       this.loading.setAccountRights = true;
-      this.error.setAccountRights = "";
       // A disabled toggle keeps the saved right of the last list read, not the off it shows
       const saved = this.savedRights;
+      // The date is already saved: say it next to the error
+      const withNote = (message) =>
+        afterExpiry
+          ? this.addNote(message, "accounts.expiry_saved_rights_failed")
+          : message;
+      // A saved date may have closed the session
+      const listAgain = () =>
+        afterExpiry ? this.listAccountsTwice() : this.listAccounts();
       const failed = (message) => {
-        this.error.setAccountRights = message;
+        this.error.setAccountRights = withNote(message);
         this.loading.setAccountRights = false;
         this.rightsFailed = true;
         // The rights may be saved even if the action failed later
-        this.listAccounts();
+        listAgain();
       };
       this.runModuleTask({
         action: "set-account-rights",
@@ -1525,13 +1596,17 @@ export default {
         },
         completed: () => {
           this.loading.setAccountRights = false;
-          this.isShownRightsModal = false;
-          this.listAccountsTwice();
+          this.editSaved();
         },
-        // The modal has no name field: show every field error in the notification
+        // The permissions have no field: show every field error in the notification
         validationFailed: (errors) => {
           this.loading.setAccountRights = false;
-          this.error.setAccountRights = this.$t("accounts." + errors[0].error);
+          this.error.setAccountRights = withNote(
+            this.$t("accounts." + errors[0].error)
+          );
+          if (afterExpiry) {
+            listAgain();
+          }
         },
         aborted: failed,
         failed,
@@ -1570,25 +1645,60 @@ export default {
         },
       });
     },
-    toggleAccount(row) {
-      const action = row.disabled ? "enable-account" : "disable-account";
+    enableAccount(row) {
       this.error.action = "";
       this.runModuleTask({
-        action,
+        action: "enable-account",
         data: { name: row.name },
-        title: this.$t(
-          row.disabled ? "accounts.enable_title" : "accounts.disable_title",
-          { name: row.name }
-        ),
+        title: this.$t("accounts.enable_title", { name: row.name }),
         isNotificationHidden: false,
-        completed: () =>
-          row.disabled ? this.listAccounts() : this.listAccountsTwice(),
+        completed: () => this.listAccounts(),
         validationFailed: (errors) => {
-          this.actionFailed(action)(this.$t("accounts." + errors[0].error));
+          this.actionFailed("enable-account")(
+            this.$t("accounts." + errors[0].error)
+          );
           this.listAccounts();
         },
-        aborted: this.actionFailed(action),
-        failed: this.actionFailed(action),
+        aborted: this.actionFailed("enable-account"),
+        failed: this.actionFailed("enable-account"),
+      });
+    },
+    showDisableModal(row) {
+      this.currentAccount = row.name;
+      this.isShownDisableModal = true;
+    },
+    disableAccount() {
+      const name = this.currentAccount;
+      this.loading.disableAccount = true;
+      this.error.action = "";
+      const done = () => {
+        this.loading.disableAccount = false;
+        this.isShownDisableModal = false;
+      };
+      this.runModuleTask({
+        action: "disable-account",
+        data: { name },
+        title: this.$t("accounts.disable_title", { name }),
+        isNotificationHidden: false,
+        completed: () => {
+          done();
+          this.listAccountsTwice();
+        },
+        validationFailed: (errors) => {
+          done();
+          this.actionFailed("disable-account")(
+            this.$t("accounts." + errors[0].error)
+          );
+          this.listAccounts();
+        },
+        aborted: (message) => {
+          done();
+          this.actionFailed("disable-account")(message);
+        },
+        failed: (message) => {
+          done();
+          this.actionFailed("disable-account")(message);
+        },
       });
     },
     killSession(row) {
@@ -1674,6 +1784,56 @@ export default {
 // The modal body scrolls: leave room so the user list opens without being cut
 .add-form {
   min-height: 22rem;
+}
+
+.date-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+// The button sits next to the input, level with it, not with the label
+.date-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: $spacing-03;
+}
+
+.date-row ::v-deep .bx--form-item {
+  flex: 0 1 auto;
+}
+
+// The label line: 0.75rem text, 1rem line, 0.5rem below
+.date-row .no-end-date {
+  margin-top: 1.5rem;
+}
+
+// A narrow modal has no room for both: the button goes under the field
+@media (max-width: $breakpoint-medium) {
+  .date-row {
+    flex-direction: column;
+    row-gap: $spacing-03;
+  }
+
+  .date-row .no-end-date {
+    margin-top: 0;
+  }
+}
+
+// Carbon greys the disabled input, not its label and helper
+.date-fieldset:disabled ::v-deep .bx--label,
+.date-fieldset:disabled .bx--form__helper-text {
+  color: $disabled-02;
+}
+
+// The danger prop is red only on hover: show the risk before it
+.cut-off
+  ::v-deep
+  .bx--overflow-menu-options__btn:not(:disabled):not(:hover):not(:focus)
+  svg {
+  fill: $danger-01;
 }
 
 .qr img {

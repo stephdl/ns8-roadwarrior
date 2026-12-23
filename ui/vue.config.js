@@ -1,3 +1,12 @@
+const path = require("path");
+
+// The flatpickr that @carbon/vue bundles, nested or hoisted, for its l10n files
+const carbonFlatpickr = path.dirname(
+  require.resolve("flatpickr/package.json", {
+    paths: [path.dirname(require.resolve("@carbon/vue/package.json"))],
+  })
+);
+
 module.exports = {
   publicPath: "./",
   // added to fix the build of https://github.com/NethServer/ns8-kickstart/pull/114
@@ -12,6 +21,7 @@ module.exports = {
     },
   },
   chainWebpack: (config) => {
+    config.resolve.alias.set("carbon-flatpickr", carbonFlatpickr);
     config.module
       .rule("images")
       .use("url-loader")
