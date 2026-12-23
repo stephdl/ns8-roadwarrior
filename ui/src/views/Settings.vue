@@ -245,6 +245,10 @@
                 </NsToggle>
               </template>
             </template>
+            <label class="bx--label">{{ $t("settings.reach_title") }}</label>
+            <p class="bx--form__helper-text mg-bottom-sm maxwidth">
+              {{ $t("settings.reach_helper") }}
+            </p>
             <NsToggle
               v-if="sambaAvailable"
               value="exposeSamba"
@@ -319,21 +323,92 @@
                 :showCloseButton="false"
                 class="maxwidth"
               />
-              <cv-text-area
-                v-model="lanNetworks"
-                :label="$t('settings.lan_networks')"
-                :helper-text="$t('settings.lan_networks_helper')"
-                :invalid-message="error.lan_networks"
-                :disabled="stillLoading"
-                rows="4"
-                class="mg-bottom maxwidth"
-                ref="lan_networks"
+              <NsInlineNotification
+                v-if="exitClosed"
+                kind="error"
+                :title="$t('settings.exit_closed_title')"
+                :description="$t('settings.exit_closed_description')"
+                :showCloseButton="false"
+                class="maxwidth"
               />
+              <NsInlineNotification
+                v-if="exitStillOpen"
+                kind="error"
+                :title="$t('settings.exit_still_open_title')"
+                :description="$t('settings.lan_still_open_description')"
+                :showCloseButton="false"
+                class="maxwidth"
+              />
+              <NsToggle
+                value="lanAccess"
+                :label="$t('settings.lan_access')"
+                v-model="lanAccess"
+                :disabled="stillLoading"
+                class="mg-bottom-sm"
+              >
+                <template #tooltip>
+                  {{ $t("settings.lan_access_tooltip") }}
+                </template>
+                <template slot="text-left">{{
+                  $t("settings.disabled")
+                }}</template>
+                <template slot="text-right">{{
+                  $t("settings.enabled")
+                }}</template>
+              </NsToggle>
+              <p class="bx--form__helper-text mg-bottom maxwidth">
+                {{ $t("settings.lan_access_helper") }}
+              </p>
+              <template v-if="lanAccess">
+                <cv-text-area
+                  v-model="lanNetworks"
+                  :label="$t('settings.lan_networks')"
+                  :placeholder="$t('settings.lan_networks_placeholder')"
+                  :helper-text="$t('settings.lan_networks_helper')"
+                  :invalid-message="error.lan_networks"
+                  :disabled="stillLoading"
+                  rows="4"
+                  :class="[
+                    'maxwidth',
+                    nodeNetworksToAdd.length ? 'mg-bottom-xs' : 'mg-bottom',
+                  ]"
+                  ref="lan_networks"
+                />
+                <template v-if="nodeNetworksToAdd.length">
+                  <div>
+                    <NsButton
+                      v-for="nodeNetwork in nodeNetworksToAdd"
+                      :key="nodeNetwork"
+                      type="button"
+                      kind="ghost"
+                      size="small"
+                      :disabled="stillLoading"
+                      @click="addNodeNetwork(nodeNetwork)"
+                      >{{
+                        $t("settings.add_node_network", {
+                          network: nodeNetwork,
+                        })
+                      }}</NsButton
+                    >
+                  </div>
+                  <p class="bx--form__helper-text mg-bottom maxwidth">
+                    {{ $t("settings.add_node_network_helper") }}
+                  </p>
+                </template>
+              </template>
               <NsInlineNotification
                 v-if="lanNetworksChanged"
                 kind="info"
                 :title="$t('settings.lan_change_title')"
                 :description="$t('settings.lan_change_description')"
+                :showCloseButton="false"
+                class="maxwidth"
+              />
+              <NsInlineNotification
+                v-if="lanTurnedOff"
+                kind="warning"
+                :title="$t('settings.lan_off_title')"
+                :description="$t('settings.lan_off_description')"
                 :showCloseButton="false"
                 class="maxwidth"
               />
@@ -360,22 +435,6 @@
                 class="maxwidth"
               />
             </template>
-            <NsInlineNotification
-              v-if="exitClosed"
-              kind="error"
-              :title="$t('settings.exit_closed_title')"
-              :description="$t('settings.exit_closed_description')"
-              :showCloseButton="false"
-              class="maxwidth"
-            />
-            <NsInlineNotification
-              v-if="exitStillOpen"
-              kind="error"
-              :title="$t('settings.exit_still_open_title')"
-              :description="$t('settings.lan_still_open_description')"
-              :showCloseButton="false"
-              class="maxwidth"
-            />
             <cv-row v-if="error.configureModule">
               <cv-column>
                 <NsInlineNotification
@@ -450,8 +509,12 @@ export default {
       // The warning and the error follow the saved value, not the toggle being edited
       savedFullTunnel: false,
       exitState: "unknown",
+      lanAccess: false,
+      // The text keeps the list saved on the hub, even when the access is off
       lanNetworks: "",
+      // The networks open on the hub: empty when the access is off
       savedLanNetworks: [],
+      nodeNetworks: [],
       // What the backend stored after a failed save, apart from the last good values above
       storedFullTunnel: false,
       storedLanNetworks: [],
@@ -515,14 +578,34 @@ export default {
         .map((line) => line.trim())
         .filter((line) => line);
     },
-    // A full tunnel change closes every session, so its warning alone tells the whole story
+    nodeNetworksToAdd() {
+      return this.nodeNetworks.filter(
+        (nodeNetwork) => !this.lanNetworkList.includes(nodeNetwork)
+      );
+    },
+    // A full tunnel change closes every session, so its warning alone tells the whole story.
+    // An empty text cannot be saved, so it announces nothing
     lanNetworksChanged() {
       return (
         this.configured &&
         this.savedMode === "hub" &&
+        this.lanAccess &&
+        this.lanNetworkList.length > 0 &&
         !this.fullTunnelChanged &&
         !this.lastSaveFailed &&
         !this.sameNetworks(this.lanNetworkList, this.savedLanNetworks)
+      );
+    },
+    // Shown with a full tunnel change too: that warning does not say the local network closes
+    lanTurnedOff() {
+      return (
+        this.configured &&
+        this.savedMode === "hub" &&
+        !this.lanAccess &&
+        this.savedLanNetworks.length > 0 &&
+        !this.lastSaveFailed &&
+        // A LAN closed by a fault or a node has nothing to close: its error says so
+        ["open", "unknown"].includes(this.lanState)
       );
     },
     lanClosed() {
@@ -535,6 +618,8 @@ export default {
         this.savedMode === "hub" &&
         this.lanState === "open" &&
         (!this.storedLanNetworks.length ||
+          // A turn off refused before the backend stored it leaves the stored list as it was
+          (this.lastSaveFailed && !this.lanAccess) ||
           (this.lastSaveFailed &&
             !this.sameNetworks(this.storedLanNetworks, this.savedLanNetworks)))
       );
@@ -590,6 +675,12 @@ export default {
       }));
     },
   },
+  watch: {
+    // An old error must not come back with the text area
+    lanAccess() {
+      this.error.lan_networks = "";
+    },
+  },
   created() {
     this.getConfiguration();
   },
@@ -631,6 +722,20 @@ export default {
     },
     maskAddress(address, prefix) {
       return Math.floor(address / 2 ** (32 - prefix));
+    },
+    addNodeNetwork(nodeNetwork) {
+      const text = this.lanNetworks.replace(/\s+$/, "");
+      this.lanNetworks = text ? text + "\n" + nodeNetwork : nodeNetwork;
+      this.error.lan_networks = "";
+      // The button is gone after the click
+      this.focusElement("lan_networks");
+    },
+    // An older backend sends no lan_access: a saved list means the access is on
+    openLanNetworks(config) {
+      const list = config.lan_networks || [];
+      const on =
+        config.lan_access === undefined ? list.length > 0 : config.lan_access;
+      return on ? list : [];
     },
     goToHttpRoutes() {
       this.core.$router.push("/settings/http-routes");
@@ -706,8 +811,10 @@ export default {
       // An older backend sends no state: read it as not known yet
       this.exitState = config.exit_state || "unknown";
       // An older backend sends no list and no state: read them as empty and off
-      this.savedLanNetworks = config.lan_networks || [];
-      this.lanNetworks = this.savedLanNetworks.join("\n");
+      this.savedLanNetworks = this.openLanNetworks(config);
+      this.lanAccess = this.savedLanNetworks.length > 0;
+      this.lanNetworks = (config.lan_networks || []).join("\n");
+      this.nodeNetworks = config.node_networks || [];
       this.storedFullTunnel = this.savedFullTunnel;
       this.storedLanNetworks = this.savedLanNetworks;
       this.lastSaveFailed = false;
@@ -762,6 +869,10 @@ export default {
         this.error.user_domain = "settings.user_domain_required";
         firstError = firstError || "user_domain";
       }
+      if (this.lanAccess && !this.lanNetworkList.length) {
+        this.error.lan_networks = this.$t("settings.lan_networks_required");
+        firstError = firstError || "lan_networks";
+      }
       if (firstError) {
         this.focusElement(firstError);
       }
@@ -805,7 +916,9 @@ export default {
         expose_samba: this.exposeSamba,
         expose_ssh: this.exposeSsh,
         full_tunnel: this.fullTunnel,
-        lan_networks: this.lanNetworkList,
+        lan_access: this.lanAccess,
+        // An empty list here would erase the list kept on the hub
+        ...(this.lanAccess ? { lan_networks: this.lanNetworkList } : {}),
       });
     },
     configureFailed(message) {
@@ -820,7 +933,7 @@ export default {
         action: "get-configuration",
         completed: (config) => {
           this.storedFullTunnel = config.full_tunnel || false;
-          this.storedLanNetworks = config.lan_networks || [];
+          this.storedLanNetworks = this.openLanNetworks(config);
           this.exitState = config.exit_state || "unknown";
           this.lanState = config.lan_state || "off";
           this.lanBlockedBy = config.lan_blocked_by || [];
