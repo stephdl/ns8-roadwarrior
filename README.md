@@ -55,7 +55,7 @@ download its profile and give it to the user with the [user guide](docs/user-gui
 ## Known limits
 
 - One instance per node. Its users connect to one hub per VPN.
-- The VPN reaches the nodes only, not the LAN behind them nor the Internet.
+- The VPN reaches the nodes only, not the LAN behind them nor the Internet, unless `full_tunnel` is on.
 - IPv4 only.
 - `host`, `port`, `network` and `auth_mode` cannot change while accounts exist.
 - The authenticator is set up by the administrator, with the user, from the Accounts page.

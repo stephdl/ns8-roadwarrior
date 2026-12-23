@@ -21,13 +21,19 @@ PUSH_JSON = "/run/ovpn/push.json"
 
 
 def push_lines(push):
+    # The routes stay with the full tunnel: a DC address can overlap the home network of the user
     lines = [f'push "route {route.replace("/", " ")}"' for route in push.get("routes", [])]
+    full_tunnel = push.get("full_tunnel") is True
+    if full_tunnel:
+        lines.append('push "redirect-gateway def1"')
     dns = push["dns_server"]
     domains = " ".join(push.get("domains", []))
     # Clients before 2.6 send every query to the VPN resolver, 2.6 and later only the listed domains
     lines += [f'push "dhcp-option DNS {dns}"', f'push "dns server 0 address {dns}"']
     if domains:
-        lines.append(f'push "dns server 0 resolve-domains {domains}"')
+        # Without resolve-domains an OpenVPN 2.6 client sends every name to the VPN resolver
+        if not full_tunnel:
+            lines.append(f'push "dns server 0 resolve-domains {domains}"')
         # OpenVPN 2.7 clients rebuild the DOMAIN options of their up script from
         # search-domains only, and NetworkManager reads those to route the domains
         lines.append(f'push "dns search-domains {domains}"')

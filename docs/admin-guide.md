@@ -296,7 +296,8 @@ answers the host names of the HTTP routes of every node of the hub with the addr
 in the VPN. It forwards the Samba realm of each shared domain controller to that controller.
 Other names go to the resolver of the hub node.
 
-The host of the VPN server is never answered through the VPN, so a client can always reconnect.
+The host of the VPN server is never answered through the VPN, so a client can always reconnect,
+unless `full_tunnel` is on: the client then asks every name through the VPN.
 Use a dedicated name for it, like `vpn.example.org`. If it is the FQDN of the node, cluster-admin
 on that name stays outside the tunnel.
 

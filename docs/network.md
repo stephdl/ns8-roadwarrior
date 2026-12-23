@@ -111,15 +111,17 @@ flowchart LR
     tun1 -. "no forward" .-> internet
 ```
 
-The node does not forward packets from the tun zone. So a client reaches the services of the nodes that joined the hub, and nothing else. The default route of the client stays on its own network: its Internet traffic does not enter the VPN.
+The node does not forward packets from the tun zone. So a client reaches the services of the nodes that joined the hub, and nothing else, unless `full_tunnel` is on. The default route of the client stays on its own network: its Internet traffic does not enter the VPN, unless `full_tunnel` is on.
 
-Reaching the LAN or Internet through the VPN needs a firewalld policy with forward and masquerade. A rootless module cannot create it.
+Reaching the LAN through the VPN needs a firewalld policy with forward and masquerade. A rootless module cannot create it. The Internet is reached only with `full_tunnel` on: the hub pod then masquerades the users behind the address of the hub node, without firewalld.
+
+The exit refuses the addresses of the hub node, read at each start, each save and each event: an address added later is refused only from then on, and a save of the settings applies it at once. The gateway and the neighbours of the node are refused only when they are on a private network.
 
 SSH of a node is rejected from the VPN by default. A shared Samba DC gets a route to its address, which is often the LAN address of the node. SSH to that address then enters the VPN and fails, while SSH to the public address keeps working. "Open SSH to the VPN", set on each node, accepts SSH from the VPN users. The module finds the port of sshd among the ports the node firewall opens: it keeps those that answer with an SSH greeting, 22/tcp if none does. A port moved later is applied at the next save of the settings.
 
 ## Keeping an app for the VPN clients
 
-The hub does no NAT and Traefik runs on the host network, so it sees the real VPN address of the client, for example `10.8.0.2`. An HTTP route with "Allow access from" set to the VPN network then accepts the VPN clients only.
+The hub does no NAT toward the nodes and Traefik runs on the host network, so it sees the real VPN address of the client, for example `10.8.0.2`. An HTTP route with "Allow access from" set to the VPN network then accepts the VPN clients only.
 
 ```mermaid
 flowchart LR
@@ -159,12 +161,12 @@ The server pushes the resolver several ways, so each client finds one it knows:
 
 - `dhcp-option DNS 10.8.0.1`, for every client;
 - `dhcp-option DOMAIN <domain>`, so NetworkManager and Windows send those domains to the VPN resolver;
-- `dns server 0 address` and `resolve-domains`, the split DNS of OpenVPN 2.6 clients;
+- `dns server 0 address` and `resolve-domains`, the split DNS of OpenVPN 2.6 clients. `resolve-domains` is left out when `full_tunnel` is on, so these clients send every name to the VPN resolver;
 - `dns search-domains`: an OpenVPN 2.7 client drops the `dhcp-option DOMAIN` lines when it gets `dns` options, and rebuilds them from this list for NetworkManager.
 
 The domains are the parent domains of the route names and of the node FQDN, plus the Samba realm when the file server is open. When the VPN host shares one of these domains, the full host names are pushed instead of the domain.
 
-The host of the VPN server is left out on purpose. A client that keeps the VPN resolver during a reconnect would otherwise look for the server inside the tunnel.
+The host of the VPN server is left out on purpose. A client that keeps the VPN resolver during a reconnect would otherwise look for the server inside the tunnel. This does not hold when `full_tunnel` is on: the client then asks every name through the VPN, the server included.
 
 When an HTTP route is added or removed, the `hosts-changed` event rewrites the dnsmasq list. The `client-connect` hook of the server pushes the routes and the domains, read again at each session: a new domain reaches a client at its next connection, with no restart of the server.
 
@@ -233,9 +235,9 @@ flowchart TB
     s2s -- "cluster VPN" --> sp2 --> a2
 ```
 
-The core never forwards between two zones of a node. So the hub runs its two tunnels in a private network namespace, owned by the module, and forwards there with its own nft rules. The firewall of the node is not involved. The rules let a user open a connection to a node, and nothing else: users never reach each other, and a node never opens a connection to a user.
+The core never forwards between two zones of a node. So the hub runs its two tunnels in a private network namespace, owned by the module, and forwards there with its own nft rules. The firewall of the node is not involved. The rules let a user open a connection to a node, and nothing else unless `full_tunnel` is on: users never reach each other, and a node never opens a connection to a user.
 
-The hub does no NAT. Every node sees the real VPN address of the client, for example `10.8.0.5`, and an HTTP route of any node filters with "Allow access from" set to the VPN network. The spoke tun takes the prefix of both networks, here `/23`, so the replies go back into the tunnel with no extra route.
+The hub does no NAT toward the nodes. Every node sees the real VPN address of the client, for example `10.8.0.5`, and an HTTP route of any node filters with "Allow access from" set to the VPN network. The spoke tun takes the prefix of both networks, here `/23`, so the replies go back into the tunnel with no extra route.
 
 The hub also runs a spoke for its own node: from the private namespace, the apps of the node are reached like those of the others.
 

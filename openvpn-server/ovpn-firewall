@@ -1,0 +1,117 @@
+#!/bin/sh
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# Forward rules of the hub pod. The user server and the link server run it before OpenVPN,
+# the module runs it with podman exec when a list changes.
+# The base lets a user open a connection to a node, and nothing else: users never reach
+# each other, and a node never opens a connection to a user.
+# The exit, with OVPN_FULL_TUNNEL on, lets a user reach the Internet from the hub node.
+# Each part is one nft transaction: a failed exit never removes the access to the nodes.
+
+set -u
+
+RUN_DIR=/run/ovpn
+TABLE="inet roadwarrior"
+
+log() {
+    echo "ovpn-firewall: $*" >&2
+}
+
+for file in server.env s2s.env firewall.env; do
+    if [ -r "${RUN_DIR}/${file}" ]; then
+        # shellcheck disable=SC1090
+        . "${RUN_DIR}/${file}"
+    fi
+done
+
+if [ -z "${RW_TUN:-}" ] || [ -z "${S2S_TUN:-}" ]; then
+    log "no tun names in ${RUN_DIR}/s2s.env"
+    exit 1
+fi
+
+# Declaring an existing chain or counter keeps it: only the forward chain is replaced here,
+# so the exit rules and their counters survive
+if ! err=$(nft -f - 2>&1 <<EOF
+table ${TABLE} {
+    counter exit_accepted {}
+    counter exit_blocked {}
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+    }
+    chain exit {}
+}
+flush chain ${TABLE} forward
+table ${TABLE} {
+    chain forward {
+        iifname "${S2S_TUN}" oifname "${RW_TUN}" ct state established,related accept
+        iifname "${RW_TUN}" oifname "${S2S_TUN}" accept
+        jump exit
+    }
+}
+EOF
+); then
+    log "cannot load the base rules: ${err}"
+    exit 1
+fi
+
+close_exit() {
+    if ! err=$(nft flush chain inet roadwarrior exit 2>&1); then
+        log "cannot close the exit: ${err}"
+        exit 1
+    fi
+}
+
+if [ "${OVPN_FULL_TUNNEL:-}" != "True" ]; then
+    close_exit
+    exit 0
+fi
+
+if [ -z "${FW_NODE_ADDRS:-}" ] || [ -z "${FW_VPN_NETWORK:-}" ]; then
+    log "the addresses of the node are not known: the exit stays closed"
+    close_exit
+    exit 0
+fi
+
+others="{ \"${RW_TUN}\", \"${S2S_TUN}\", \"lo\" }"
+# The cluster VPN holds the node address on wg0: it cannot share the set of the node addresses
+cluster_rule=""
+if [ -n "${FW_CLUSTER_NETWORK:-}" ]; then
+    cluster_rule="iifname \"${RW_TUN}\" ip daddr ${FW_CLUSTER_NETWORK} counter name exit_blocked reject"
+fi
+node_addrs=$(echo "${FW_NODE_ADDRS}" | sed 's/  */, /g')
+
+if ! err=$(nft -f - 2>&1 <<EOF
+table ${TABLE} {
+    set node_addrs {
+        type ipv4_addr;
+    }
+    chain exit_nat {
+        type nat hook postrouting priority srcnat;
+    }
+}
+flush chain ${TABLE} exit
+flush chain ${TABLE} exit_nat
+flush set ${TABLE} node_addrs
+add element ${TABLE} node_addrs { ${node_addrs} }
+table ${TABLE} {
+    chain exit {
+        iifname != ${others} oifname "${RW_TUN}" ct state established,related accept
+        iifname "${RW_TUN}" ip daddr @node_addrs counter name exit_blocked reject
+        ${cluster_rule}
+        iifname "${RW_TUN}" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 } counter name exit_blocked reject
+        iifname "${RW_TUN}" oifname != ${others} ip saddr ${FW_VPN_NETWORK} counter name exit_accepted accept
+    }
+    chain exit_nat {
+        iifname "${RW_TUN}" oifname != ${others} ip saddr ${FW_VPN_NETWORK} masquerade
+    }
+}
+EOF
+); then
+    log "cannot open the exit, it stays closed: ${err}"
+    close_exit
+fi
+exit 0
