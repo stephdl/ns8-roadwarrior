@@ -38,7 +38,7 @@
             >
           </div>
           <NsDataTable
-            :allRows="accounts"
+            :allRows="accountRows"
             :columns="i18nTableColumns"
             :rawColumns="tableColumns"
             :sortable="true"
@@ -146,6 +146,9 @@
                     :label="$t('accounts.expired')"
                   />
                 </cv-data-table-cell>
+                <cv-data-table-cell v-if="showReach">{{
+                  row.reach
+                }}</cv-data-table-cell>
                 <cv-data-table-cell>{{
                   formatTimestamp(row.last_login)
                 }}</cv-data-table-cell>
@@ -212,6 +215,12 @@
                       <NsMenuItem
                         :icon="Calendar20"
                         :label="$t('accounts.change_expiry')"
+                      />
+                    </cv-overflow-menu-item>
+                    <cv-overflow-menu-item @click="showRightsModal(row)">
+                      <NsMenuItem
+                        :icon="Network_320"
+                        :label="$t('accounts.change_rights')"
                       />
                     </cv-overflow-menu-item>
                     <cv-overflow-menu-item
@@ -318,6 +327,54 @@
             @click="newLastDay = ''"
             >{{ $t("accounts.no_end_date") }}</NsButton
           >
+          <div class="mg-top">
+            <NsToggle
+              value="newAllowInternet"
+              :label="$t('accounts.allow_internet')"
+              v-model="newAllowInternetShown"
+              :disabled="loading.addAccount || !internetUsable"
+              class="mg-bottom-sm"
+            >
+              <template slot="text-left">{{
+                $t("settings.disabled")
+              }}</template>
+              <template slot="text-right">{{
+                $t("settings.enabled")
+              }}</template>
+            </NsToggle>
+            <p class="bx--form__helper-text">
+              {{ $t("accounts.allow_internet_helper") }}
+            </p>
+            <p
+              v-if="hubSettingsRead && !fullTunnel"
+              class="bx--form__helper-text"
+            >
+              {{ $t("accounts.internet_off_on_hub") }}
+            </p>
+            <NsToggle
+              value="newAllowLan"
+              :label="$t('accounts.allow_lan')"
+              v-model="newAllowLanShown"
+              :disabled="loading.addAccount || !lanUsable"
+              class="mg-top mg-bottom-sm"
+            >
+              <template slot="text-left">{{
+                $t("settings.disabled")
+              }}</template>
+              <template slot="text-right">{{
+                $t("settings.enabled")
+              }}</template>
+            </NsToggle>
+            <p class="bx--form__helper-text">
+              {{ $t("accounts.allow_lan_helper") }}
+            </p>
+            <p
+              v-if="hubSettingsRead && !lanAccess"
+              class="bx--form__helper-text"
+            >
+              {{ $t("accounts.lan_off_on_hub") }}
+            </p>
+          </div>
           <NsInlineNotification
             v-if="error.addAccount"
             kind="error"
@@ -487,6 +544,72 @@
       }}</template>
       <template slot="primary-button">{{ $t("accounts.save") }}</template>
     </NsModal>
+    <!-- what the account reaches -->
+    <NsModal
+      size="default"
+      :visible="isShownRightsModal"
+      :primary-button-disabled="loading.setAccountRights || !rightsSavable"
+      :isLoading="loading.setAccountRights"
+      @modal-hidden="isShownRightsModal = false"
+      @primary-click="setAccountRights"
+    >
+      <template slot="title">{{
+        $t("accounts.change_rights_title", { name: currentAccount })
+      }}</template>
+      <template slot="content">
+        <cv-form @submit.prevent="setAccountRights">
+          <p class="mg-bottom">
+            {{ $t("accounts.change_rights_description") }}
+          </p>
+          <NsToggle
+            value="rightsAllowInternet"
+            :label="$t('accounts.allow_internet')"
+            v-model="rightsAllowInternetShown"
+            :disabled="loading.setAccountRights || !internetUsable"
+            class="mg-bottom-sm"
+          >
+            <template slot="text-left">{{ $t("settings.disabled") }}</template>
+            <template slot="text-right">{{ $t("settings.enabled") }}</template>
+          </NsToggle>
+          <p class="bx--form__helper-text">
+            {{ $t("accounts.allow_internet_helper") }}
+          </p>
+          <p
+            v-if="hubSettingsRead && !fullTunnel"
+            class="bx--form__helper-text"
+          >
+            {{ $t("accounts.internet_off_on_hub") }}
+          </p>
+          <NsToggle
+            value="rightsAllowLan"
+            :label="$t('accounts.allow_lan')"
+            v-model="rightsAllowLanShown"
+            :disabled="loading.setAccountRights || !lanUsable"
+            class="mg-top mg-bottom-sm"
+          >
+            <template slot="text-left">{{ $t("settings.disabled") }}</template>
+            <template slot="text-right">{{ $t("settings.enabled") }}</template>
+          </NsToggle>
+          <p class="bx--form__helper-text">
+            {{ $t("accounts.allow_lan_helper") }}
+          </p>
+          <p v-if="hubSettingsRead && !lanAccess" class="bx--form__helper-text">
+            {{ $t("accounts.lan_off_on_hub") }}
+          </p>
+          <NsInlineNotification
+            v-if="error.setAccountRights"
+            kind="error"
+            :title="$t('action.set-account-rights')"
+            :description="error.setAccountRights"
+            :showCloseButton="false"
+          />
+        </cv-form>
+      </template>
+      <template slot="secondary-button">{{
+        core.$t("common.cancel")
+      }}</template>
+      <template slot="primary-button">{{ $t("accounts.save") }}</template>
+    </NsModal>
     <!-- renew certificate -->
     <NsModal
       size="default"
@@ -633,6 +756,7 @@ import RecentlyViewed20 from "@carbon/icons-vue/es/recently-viewed/20";
 import Power20 from "@carbon/icons-vue/es/power/20";
 import Renew20 from "@carbon/icons-vue/es/renew/20";
 import Calendar20 from "@carbon/icons-vue/es/calendar/20";
+import Network_320 from "@carbon/icons-vue/es/network--3/20";
 
 export default {
   name: "Accounts",
@@ -661,11 +785,22 @@ export default {
       Power20,
       Renew20,
       Calendar20,
+      Network_320,
       isShownRenewModal: false,
       isShownExpiryModal: false,
       newLastDay: "",
       expiryLastDay: "",
       expiryInitialDay: "",
+      hubSettingsRead: false,
+      fullTunnel: false,
+      lanAccess: false,
+      newAllowInternet: true,
+      newAllowLan: true,
+      isShownRightsModal: false,
+      rightsAllowInternet: true,
+      rightsAllowLan: true,
+      rightsInitial: { allow_internet: true, allow_lan: true },
+      rightsFailed: false,
       // The picker defaults to mm/dd/yyyy, the dates here are Y-m-d
       datePlaceholder: "yyyy-mm-dd",
       datePattern: "\\d{4}-\\d{1,2}-\\d{1,2}",
@@ -706,6 +841,7 @@ export default {
         removeAccount: false,
         renewAccount: false,
         setAccountExpiry: false,
+        setAccountRights: false,
         getLoginHistory: false,
         downloadAllHistory: false,
       },
@@ -716,6 +852,7 @@ export default {
         confirmTotp: "",
         removeAccount: "",
         setAccountExpiry: "",
+        setAccountRights: "",
         getLoginHistory: "",
         action: "",
         actionTitle: "",
@@ -735,7 +872,72 @@ export default {
       if (this.passwordMode) {
         columns.push("totp");
       }
-      return columns.concat(["session", "expires_at", "last_login"]);
+      columns.push("session", "expires_at");
+      if (this.showReach) {
+        columns.push("reach");
+      }
+      return columns.concat(["last_login"]);
+    },
+    // Most hubs open neither exit: every account would read "Web apps"
+    showReach() {
+      return this.fullTunnel || this.lanAccess;
+    },
+    // The table sorts on row properties: give it the text shown
+    accountRows() {
+      return this.accounts.map((account) => ({
+        ...account,
+        reach: this.reachLabel(account),
+      }));
+    },
+    // A right gives nothing while its hub setting is off or not read yet
+    internetUsable() {
+      return this.hubSettingsRead && this.fullTunnel;
+    },
+    lanUsable() {
+      return this.hubSettingsRead && this.lanAccess;
+    },
+    // The toggle shows off when unusable, the saved right stays as it is
+    newAllowInternetShown: {
+      get() {
+        return this.internetUsable && this.newAllowInternet;
+      },
+      set(value) {
+        this.newAllowInternet = value;
+      },
+    },
+    newAllowLanShown: {
+      get() {
+        return this.lanUsable && this.newAllowLan;
+      },
+      set(value) {
+        this.newAllowLan = value;
+      },
+    },
+    rightsAllowInternetShown: {
+      get() {
+        return this.internetUsable && this.rightsAllowInternet;
+      },
+      set(value) {
+        this.rightsAllowInternet = value;
+      },
+    },
+    rightsAllowLanShown: {
+      get() {
+        return this.lanUsable && this.rightsAllowLan;
+      },
+      set(value) {
+        this.rightsAllowLan = value;
+      },
+    },
+    // After a failure the same values may be sent again
+    rightsSavable() {
+      return this.rightsChanged || this.rightsFailed;
+    },
+    rightsChanged() {
+      return (
+        this.rightsAllowInternet !== this.rightsInitial.allow_internet ||
+        this.rightsAllowLan !== this.rightsInitial.allow_lan
+      );
     },
     filteredHistory() {
       // Local dates: the admin picks days of the browser time zone
@@ -800,6 +1002,9 @@ export default {
           this.configured = config.configured;
           this.authMode = config.auth_mode;
           this.totpRequired = config.totp_required;
+          this.fullTunnel = config.full_tunnel === true;
+          this.lanAccess = config.lan_access === true;
+          this.hubSettingsRead = true;
           this.loading.getConfiguration = false;
           if (this.configured) {
             this.listAccounts();
@@ -821,11 +1026,13 @@ export default {
       this.runModuleTask({
         action: "list-accounts",
         completed: (accounts) => {
-          // Older backends send neither field: no date, not expired
+          // Older backends send none of these: no date, not expired, both rights
           this.accounts = accounts.map((account) => ({
             ...account,
             expires_at: account.expires_at || "",
             expired: !!account.expired,
+            allow_internet: account.allow_internet !== false,
+            allow_lan: account.allow_lan !== false,
           }));
           this.loading.listAccounts = false;
         },
@@ -842,6 +1049,8 @@ export default {
     showAddModal() {
       this.newName = "";
       this.newLastDay = "";
+      this.newAllowInternet = true;
+      this.newAllowLan = true;
       this.error.name = "";
       this.error.expires_at = "";
       this.error.addAccount = "";
@@ -875,6 +1084,13 @@ export default {
       this.error.expires_at = "";
       this.error.addAccount = "";
       const data = { name: this.newName };
+      // A disabled toggle sends nothing: the account gets the default, both rights
+      if (this.internetUsable) {
+        data.allow_internet = this.newAllowInternet;
+      }
+      if (this.lanUsable) {
+        data.allow_lan = this.newAllowLan;
+      }
       if (this.newLastDay) {
         data.expires_at = lastDayToExpiresAt(this.newLastDay);
       }
@@ -1171,14 +1387,30 @@ export default {
         this.formatTimestamp(row.last_login),
         this.formatTimestamp(lastSecond(row.expires_at)),
         row.expired ? this.$t("accounts.expired") : "",
+        this.showReach ? this.reachLabel(row) : "",
       ];
+    },
+    // What works now: the right of the account and the setting of the hub
+    reachLabel(row) {
+      const internet = row.allow_internet && this.fullTunnel;
+      const lan = row.allow_lan && this.lanAccess;
+      if (internet && lan) {
+        return this.$t("accounts.reach_all");
+      }
+      if (internet) {
+        return this.$t("accounts.reach_internet");
+      }
+      if (lan) {
+        return this.$t("accounts.reach_lan");
+      }
+      return this.$t("accounts.reach_apps");
     },
     searchAccounts(query) {
       const text = query.trim().toLowerCase();
       if (!text) {
-        return this.accounts;
+        return this.accountRows;
       }
-      return this.accounts.filter((row) =>
+      return this.accountRows.filter((row) =>
         this.accountLabels(row).some((label) =>
           label.toLowerCase().includes(text)
         )
@@ -1229,6 +1461,59 @@ export default {
           this.error.setAccountExpiry = message;
           this.loading.setAccountExpiry = false;
         },
+      });
+    },
+    showRightsModal(row) {
+      this.currentAccount = row.name;
+      this.rightsInitial = {
+        allow_internet: row.allow_internet,
+        allow_lan: row.allow_lan,
+      };
+      this.rightsAllowInternet = row.allow_internet;
+      this.rightsAllowLan = row.allow_lan;
+      this.error.setAccountRights = "";
+      this.rightsFailed = false;
+      this.isShownRightsModal = true;
+    },
+    setAccountRights() {
+      // Same condition as the Save button: Enter in the form calls this too
+      if (!this.rightsSavable || this.loading.setAccountRights) {
+        return;
+      }
+      this.loading.setAccountRights = true;
+      this.error.setAccountRights = "";
+      // A disabled toggle keeps the saved right of the last list read, not the off it shows
+      const saved =
+        this.accounts.find((account) => account.name === this.currentAccount) ||
+        this.rightsInitial;
+      const failed = (message) => {
+        this.error.setAccountRights = message;
+        this.loading.setAccountRights = false;
+        this.rightsFailed = true;
+        // The rights may be saved even if the action failed later
+        this.listAccounts();
+      };
+      this.runModuleTask({
+        action: "set-account-rights",
+        data: {
+          name: this.currentAccount,
+          allow_internet: this.internetUsable
+            ? this.rightsAllowInternet
+            : saved.allow_internet,
+          allow_lan: this.lanUsable ? this.rightsAllowLan : saved.allow_lan,
+        },
+        completed: () => {
+          this.loading.setAccountRights = false;
+          this.isShownRightsModal = false;
+          this.listAccounts();
+        },
+        // The modal has no name field: show every field error in the notification
+        validationFailed: (errors) => {
+          this.loading.setAccountRights = false;
+          this.error.setAccountRights = this.$t("accounts." + errors[0].error);
+        },
+        aborted: failed,
+        failed,
       });
     },
     showRenewModal(row) {
@@ -1344,6 +1629,10 @@ export default {
 
 .mg-bottom-sm {
   margin-bottom: $spacing-04;
+}
+
+.mg-top {
+  margin-top: $spacing-06;
 }
 
 .toolbar {
