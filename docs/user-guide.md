@@ -25,10 +25,11 @@ tunnel.
 When your administrator turns this on or off:
 
 - download your profile again;
-- on Linux with NetworkManager, change the `never-default` option as shown below.
+- on Linux with NetworkManager, change the `never-default` option as shown below, then turn the
+  VPN off and on. Else your traffic leaves outside the VPN.
 
-With all your traffic in the VPN, these were not tested: Windows, macOS, phones and tablets, and
-IPv6 with NetworkManager. Tell your administrator if a site or a company app does not open.
+With all your traffic in the VPN, these were not tested: Windows, macOS, phones and tablets.
+NetworkManager was not tested on a real desktop. Tell your administrator if a site or a company app does not open.
 
 The `.ovpn` file is your key. Keep it private, do not send it by email to anyone. If you lose the
 computer that holds it, tell your administrator: they will block it and give you a new one.
@@ -92,9 +93,9 @@ Connect from the network menu of the desktop, or with:
 nmcli connection up "john@vpn.example.org" --ask
 ```
 
-After an outage or a restart of the VPN server, NetworkManager may show the VPN as connected while
-the company apps do not open, and your traffic leaves outside the VPN. Turn the VPN off and on.
-This step was not tested on a real desktop.
+After your administrator changes the setting, NetworkManager shows the VPN as connected, but the
+company apps do not open and your traffic leaves outside the VPN. After a long outage of the VPN
+server, it may also stay connected with nothing working. In both cases, turn the VPN off and on.
 
 If the GNOME settings refuse the file, ask your administrator for the archive. It holds the same
 profile with the keys as separate files: import `john@vpn.example.org-separate-files.ovpn`,
@@ -113,8 +114,7 @@ sudo openvpn --config john@vpn.example.org.ovpn --script-security 2 \
 Stop the VPN with Ctrl+C.
 
 If all your traffic goes through the VPN, also add `--dhcp-option DOMAIN-ROUTE .` to the command.
-Without it, systemd-resolved may still ask your other resolvers. This was not tested with OpenVPN
-2.7.
+Without it, systemd-resolved may still ask your other resolvers.
 
 If IPv6 is turned off on your Linux system, the command stops with `Linux can't add IPv6 to
 interface tun0` when all your traffic goes through the VPN. Add this option to the command:
@@ -210,7 +210,8 @@ not use the VPN DNS. Then:
 | The code is refused | Check the time of your phone: it must be on time. Use a new code, each one works once |
 | Connected, but no Internet | On Linux, if only the company traffic goes through the VPN, set the option of NetworkManager above |
 | Connected, but the traffic leaves outside the VPN | On Linux, if all your traffic goes through the VPN, remove the option of NetworkManager above |
-| After an outage, the web works but the company apps do not open | Your traffic may leave outside the VPN. Turn the VPN off and on. With all the traffic in the VPN, download your profile again |
+| After a change of the setting, the web works but the company apps do not open | Your traffic leaves outside the VPN. Turn the VPN off and on |
+| After an outage, nothing works | Turn the VPN off and on. With all the traffic in the VPN, download your profile again |
 | `Linux can't add IPv6 to interface tun0` | IPv6 is turned off on your system: add the option of the openvpn command above |
 | Connected, but the app does not open | Follow the checks above |
 

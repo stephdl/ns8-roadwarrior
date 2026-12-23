@@ -61,7 +61,9 @@ download its profile and give it to the user with the [user guide](docs/user-gui
 - IPv4 only. With `full_tunnel` on, the clients refuse IPv6, so it does not leave outside the
   tunnel.
 - With `full_tunnel` on, the users need a new profile to come back by themselves after a long
-  outage. Windows, macOS, phones and IPv6 with NetworkManager are not tested with it.
+  outage. Windows, macOS and phones are not tested with it, NetworkManager only in a container.
+- A NetworkManager session open while `full_tunnel` changes loses its tunnel routes: the user
+  turns the VPN off and on.
 - `host`, `port`, `network` and `auth_mode` cannot change while accounts exist.
 - The authenticator is set up by the administrator, with the user, from the Accounts page.
 - In certificate mode the profile alone gives access. Send it through a safe channel.

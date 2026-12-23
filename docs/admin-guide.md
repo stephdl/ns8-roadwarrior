@@ -137,17 +137,22 @@ checks it at each save: after you move sshd, save the settings again.
 With `full_tunnel` on, the users reach the Internet through the hub. Their traffic leaves with
 the public address of the hub node. Keep in mind:
 
-- A change of this setting closes every VPN session once. The users reconnect by themselves,
-  except the `openvpn` command on a Linux system with IPv6 turned off: it stops with `Linux can't
-  add IPv6 to interface tun0` until the user adds the option of the [user guide](user-guide.md).
-  The same happens at the update to this version, on a hub that already has the setting on.
+- A change of this setting closes every VPN session once. Change it when nobody is connected.
+  - The `openvpn` command reconnects by itself, except on a Linux system with IPv6 turned off: it
+    stops with `Linux can't add IPv6 to interface tun0` until the user adds the option of the
+    [user guide](user-guide.md).
+  - NetworkManager reconnects without its tunnel routes. It still shows as connected, and all the
+    traffic leaves outside the VPN until the user turns the VPN off and on.
+  - The same is expected at the update to this version, on a hub that already has the setting
+    on. Not tested.
 - No port is filtered toward the Internet. Spam or an attack from an infected laptop leaves with
   the address of your node.
 - The users reach the nodes as before. The LAN behind the hub node stays closed.
 - The clients refuse IPv6: an IPv6 only site does not open, a site with both opens over IPv4.
 - The DNS queries go to the hub resolver. Windows clients also get `block-outside-dns`. The
   `openvpn` command on Linux needs one more option, given in the user guide.
-- Not tested: Windows, macOS, phones, and IPv6 with NetworkManager.
+- Not tested: Windows, macOS, phones. NetworkManager, IPv6 included, was not tested on a real
+  desktop.
 
 When you turn it on or off, tell the users:
 
@@ -155,6 +160,7 @@ When you turn it on or off, tell the users:
   itself after a long outage. With it off, the client follows the hub if its address changes.
 - With NetworkManager, remove `never-default` when it is on, set it again when it is off. Else
   the traffic leaves outside the VPN, or the Internet is lost. The user guide gives the commands.
+- With NetworkManager, turn the VPN off and on after the change.
 
 The Settings page shows an error when the exit is on but its rules could not load.
 `get-configuration` then returns `exit_state` `closed`: the users reach the nodes, not the
@@ -415,11 +421,13 @@ A user connects but cannot open an app:
   when `full_tunnel` is off, and for all the traffic when it is on.
 - Check that the app route allows the VPN network, or allows everyone.
 
-A user stays connected after a restart of the hub, the web works but the company apps do not: on
-Linux with NetworkManager, the VPN may have lost its routes, and the traffic leaves outside the VPN.
-Turn it off and on. Each account keeps its VPN
-address across a restart, so this is rare, but it is not guaranteed: see [Stable VPN
-addresses](network.md#stable-vpn-addresses).
+A user stays connected after a change of `full_tunnel`, the web works but the company apps do not:
+on Linux with NetworkManager, the VPN lost its routes, and the traffic leaves outside the VPN. Turn
+it off and on. A restart of the hub does the same only if the account gets another VPN address,
+which is rare: see [Stable VPN addresses](network.md#stable-vpn-addresses).
+
+A user stays connected after a long outage of the hub, and nothing works, not even the web: on
+Linux with NetworkManager and a host name in the profile, the VPN is stuck. Turn it off and on.
 
 A Linux user of the `openvpn` command cannot connect after `full_tunnel` was turned on, with
 `Linux can't add IPv6 to interface tun0`: IPv6 is turned off on that system. The user adds the

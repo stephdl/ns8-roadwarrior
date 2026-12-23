@@ -136,7 +136,7 @@ What happens to an IPv6 packet:
 - OpenVPN 2.5 to 2.7: it enters the tunnel and the client drops it at once.
 - OpenVPN 2.4 does not know `block-ipv6`: the packet reaches the hub, which drops it. The client waits, nothing leaks.
 - A client with IPv6 turned off on Linux refuses the session: `Linux can't add IPv6 to interface tun0`. The hub cannot detect it. The user adds `--pull-filter ignore ifconfig-ipv6`, and removes it if IPv6 is turned on again: without the tunnel address, the client sets no IPv6 route and IPv6 leaves outside the tunnel.
-- NetworkManager: not tested.
+- NetworkManager: dropped too, and it connects with IPv6 turned off. Tested in a container, not on a real desktop.
 
 A Windows client also gets `block-outside-dns`, so Windows cannot ask its other resolvers. The hook reads the platform the client sends, `IV_PLAT`. Only `win` gets the option: other systems log an option error. A client that sends no platform does not get it, and the hook logs one line with the account name. That client may leak DNS.
 
@@ -161,7 +161,7 @@ A profile made while `full_tunnel` was off has no `preresolve`: it needs a new d
 
 ### Stable VPN addresses
 
-The user server saves the VPN address of each account in `/etc/openvpn/ipp.txt`, every 30 seconds and when it stops. An account gets the same address after a restart of the hub. NetworkManager loses its tunnel routes when a reconnect brings another address, and then sends the traffic outside the tunnel. This is on with `full_tunnel` off too.
+The user server saves the VPN address of each account in `/etc/openvpn/ipp.txt`, every 30 seconds and when it stops. An account gets the same address after a restart of the hub. NetworkManager loses its tunnel routes when a reconnect brings another address, and then sends the traffic outside the tunnel. This is on with `full_tunnel` off too. The file cannot help a NetworkManager session that is open while `full_tunnel` changes: the pushed options change, and it loses its routes the same way until the user turns it off and on.
 
 OpenVPN treats the file as a suggestion:
 
