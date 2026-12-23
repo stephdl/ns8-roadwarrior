@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# Always saves, even the same values: a call also writes rights.json again and retries a failed kill.
+# A removed right disconnects the account now, a given one waits for its next login.
+
+import json
+import sys
+import agent
+import ovpn_module as om
+
+# Accounts whose open session may keep a removed right, because a kill failed
+KILL_PENDING = "rights-kill-pending.json"
+
+request = json.load(sys.stdin)
+name = request["name"]
+accounts = om.load_accounts()
+if name not in accounts:
+    om.fail_validation("name", name, "account_not_found")
+for key in om.RIGHT_KEYS:
+    if request[key]:
+        accounts[name].pop(key, None)
+    else:
+        accounts[name][key] = False
+om.save_accounts(accounts)
+pending = set(om.load_json(KILL_PENDING, []))
+
+if om.server_running():
+    # After a failed kill the address is already out of the sets: only --retry still kills
+    retry = ["--retry"] if name in pending else []
+    proc = om.podman_exec("ovpn-mgmt", "enforce", name, *retry, check=False)
+    if proc.returncode != 0:
+        om.save_json(KILL_PENDING, sorted(pending | {name}))
+        print(agent.SD_ERR + f"the rights of {name} are saved, but its open session may keep a removed right:"
+              " send the same values again to retry", file=sys.stderr)
+        sys.exit(1)
+# A stopped server has no session left to close
+if name in pending:
+    pending.discard(name)
+    om.save_json(KILL_PENDING, sorted(pending))

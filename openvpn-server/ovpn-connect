@@ -9,6 +9,8 @@
 # account is refused here even with a valid certificate and no password check.
 # /run/ovpn/disabled.json lists the disabled accounts, /run/ovpn/expiry.json their end times, written by the module.
 # It also pushes the routes and the domains of /run/ovpn/push.json, read again at each session.
+# The rights of /run/ovpn/rights.json put the VPN address in the nft sets read by the exit rules,
+# and only the exits of these rights are pushed.
 
 import ipaddress
 import json
@@ -17,7 +19,7 @@ import subprocess
 import sys
 import time
 
-from ovpn_common import ExpiryError, end_time, is_disabled
+from ovpn_common import NO_RIGHTS, ExpiryError, end_time, is_disabled, rights, set_members, set_rights
 
 PUSH_JSON = "/run/ovpn/push.json"
 # Same private address for every client: nothing is ever routed to it, it only holds the IPv6 routes
@@ -34,9 +36,13 @@ def contains(network, address):
         return False
 
 
-def lan_routes(push, trusted_ip, name=""):
-    """LAN routes for this session, without those that would take the route to the server into the tunnel."""
-    full_tunnel = push.get("full_tunnel") is True
+def lan_routes(push, trusted_ip, name="", full_tunnel=None):
+    """LAN routes for this session, without those that would take the route to the server into the tunnel.
+
+    full_tunnel is the one of the session: an account without the Internet right has none on a full tunnel hub.
+    """
+    if full_tunnel is None:
+        full_tunnel = push.get("full_tunnel") is True
     office = any(contains(net, trusted_ip) for net in PRIVATE)
     routes = []
     for cidr in push.get("lan_routes", []):
@@ -68,11 +74,13 @@ def node_routes(push, trusted_ip, name=""):
     return routes
 
 
-def push_lines(push, platform=None, trusted_ip="", name=""):
+def push_lines(push, platform=None, trusted_ip="", name="", granted=None):
+    granted = NO_RIGHTS if granted is None else granted
+    full_tunnel = push.get("full_tunnel") is True and granted["allow_internet"]
     # The routes stay with the full tunnel: a DC address can overlap the home network of the user
     lines = [f'push "route {route}"' for route in node_routes(push, trusted_ip, name)]
-    lines += [f'push "route {route}"' for route in lan_routes(push, trusted_ip, name)]
-    full_tunnel = push.get("full_tunnel") is True
+    if granted["allow_lan"]:
+        lines += [f'push "route {route}"' for route in lan_routes(push, trusted_ip, name, full_tunnel)]
     if full_tunnel:
         # The hub routes IPv4 only: IPv6 goes into the tunnel and the client drops it, or it would leave outside
         lines += ['push "redirect-gateway def1 ipv6"', f'push "ifconfig-ipv6 {IPV6_SINK}"', 'push "block-ipv6"']
@@ -114,16 +122,41 @@ left = None if end is None else end - int(time.time())
 if left is not None and left <= 0:
     refuse(name, "account_expired", f"account {name!r} expired")
 
+
+
+def log(message):
+    print(f"ovpn-connect: {message}", file=sys.stderr, flush=True)
+
+
+# The sets before the pushed options: a session whose sets could not change gets no right in the push either
+granted = dict(NO_RIGHTS)
+address = os.environ.get("ifconfig_pool_remote_ip", "")
+if address:
+    wanted = rights(name, log)
+    error = set_rights(address, wanted)
+    if error is None:
+        granted = wanted
+    else:
+        log(f"cannot apply the rights of {name!r} to {address}, it reaches the nodes only: {error}")
+        try:
+            members = set_members()
+        except OSError as exc:
+            refuse(name, "error", f"account {name!r} refused, the rights of {address} are unknown: {exc}")
+        if any(address in addresses for addresses in members.values()):
+            refuse(name, "error", f"account {name!r} refused, {address} keeps a right of its last user")
+else:
+    log(f"no VPN address for {name!r}, it gets no right")
+
 platform = os.environ.get("IV_PLAT", "")
 
 options = ""
 try:
     with open(PUSH_JSON) as f:
         push = json.load(f)
-    if push.get("full_tunnel") is True and not platform:
+    if push.get("full_tunnel") is True and granted["allow_internet"] and not platform:
         print(f"ovpn-connect: {name!r} sends no platform, no block-outside-dns pushed: a Windows client may leak DNS",
               file=sys.stderr, flush=True)
-    options = push_lines(push, platform, os.environ.get("trusted_ip", ""), name)
+    options = push_lines(push, platform, os.environ.get("trusted_ip", ""), name, granted)
 except (OSError, ValueError, KeyError) as exc:
     print(f"ovpn-connect: no routes nor domains pushed to {name!r}: {exc}", file=sys.stderr, flush=True)
 if left is not None:

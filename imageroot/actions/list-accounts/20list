@@ -46,5 +46,7 @@ for name, info in sorted(accounts.items()):
         "last_login": last_login.get(name, 0),
         "expires_at": info.get("expires_at", ""),
         "expired": is_expired(info.get("expires_at", "")),
+        # The saved rights, whatever the settings of the hub
+        **om.account_rights(info)[0],
     })
 json.dump(result, fp=sys.stdout)

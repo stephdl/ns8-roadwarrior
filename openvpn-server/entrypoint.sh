@@ -24,8 +24,9 @@ case "$1" in
 openvpn)
     ovpn-pki init
     mkdir -p /etc/openvpn/run
-    # A new pod has no rules: load them before the tunnel exists
-    ovpn-firewall
+    # A new pod has no rules: load them before the tunnel exists.
+    # No session is open yet: start also empties the sets of the rights, a crash leaves addresses there.
+    ovpn-firewall start
     if [ "${AUTH_MODE}" = "certificate_password" ]; then
         auth_lines="auth-user-pass-verify /usr/local/bin/ovpn-auth via-file
 auth-gen-token 43200 external-auth
@@ -57,7 +58,8 @@ ${auth_lines}
 script-security 2
 # Pushes the routes and the domains of /run/ovpn/push.json: a change needs no restart
 client-connect /usr/local/bin/ovpn-connect
-client-disconnect "/usr/local/bin/ovpn-history disconnect"
+# Takes the address out of the sets of the rights, then records the logout
+client-disconnect /usr/local/bin/ovpn-disconnect
 # NetworkManager loses its tunnel routes when a reconnect brings another address
 ifconfig-pool-persist /etc/openvpn/ipp.txt 30
 management /etc/openvpn/run/mgmt.sock unix
