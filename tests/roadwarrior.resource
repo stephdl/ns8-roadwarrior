@@ -47,8 +47,8 @@ Validation error of
 
 Configuration
     [Documentation]    ${lan_networks} is a JSON list
-    [Arguments]    ${auth_mode}    ${user_domain}=    ${expose_ssh}=false    ${full_tunnel}=false    ${lan_networks}=[]
-    RETURN    {"host": "${node_ip}", "port": 11950, "network": "10.66.0.0/24", "auth_mode": "${auth_mode}", "user_domain": "${user_domain}", "totp_required": false, "expose_samba": false, "expose_ssh": ${expose_ssh}, "full_tunnel": ${full_tunnel}, "lan_networks": ${lan_networks}}
+    [Arguments]    ${auth_mode}    ${user_domain}=    ${expose_ssh}=false    ${full_tunnel}=false    ${lan_networks}=[]    ${expose_samba}=false
+    RETURN    {"host": "${node_ip}", "port": 11950, "network": "10.66.0.0/24", "auth_mode": "${auth_mode}", "user_domain": "${user_domain}", "totp_required": false, "expose_samba": ${expose_samba}, "expose_ssh": ${expose_ssh}, "full_tunnel": ${full_tunnel}, "lan_networks": ${lan_networks}}
 
 Save profile
     [Arguments]    ${name}

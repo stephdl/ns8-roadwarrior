@@ -11,6 +11,11 @@
 # each other, and a node never opens a connection to a user.
 # The exit lets a user reach the networks of FW_LAN_NETWORKS, and with OVPN_FULL_TUNNEL on
 # the Internet, from the hub node.
+# A shared DC whose address is also an address of the pod (pasta copies the addresses of the
+# node) would be taken by the pod as its own. ip rules send it into the link instead, and the
+# forward chain opens only the ports of FW_DC_TCP_PORTS and FW_DC_UDP_PORTS on it.
+# Each step of these rules leaves the DC closed, never open: an ip error is logged, and the
+# VPN starts without the DC.
 #   ovpn-firewall           load the rules
 #   ovpn-firewall status    print one JSON line: {"exit": state, "lan": state}, each open, closed or unknown
 # Each part is one nft transaction: a failed exit never removes the access to the nodes.
@@ -41,6 +46,12 @@ if [ "${1:-}" = "status" ]; then
     exit 0
 fi
 
+# Both servers of the pod run this script: one at a time, and each reads the files of now
+LOCK=/etc/openvpn/run/firewall.lock
+mkdir -p "${LOCK%/*}"
+exec 9>"${LOCK}"
+flock 9
+
 for file in server.env s2s.env firewall.env; do
     if [ -r "${RUN_DIR}/${file}" ]; then
         # shellcheck disable=SC1090
@@ -51,6 +62,42 @@ done
 if [ -z "${RW_TUN:-}" ] || [ -z "${S2S_TUN:-}" ]; then
     log "no tun names in ${RUN_DIR}/s2s.env"
     exit 1
+fi
+
+# Words of $1, spaces or lines, joined for an nft set
+commas() {
+    echo "$1" | awk '{ for (i = 1; i <= NF; i++) printf "%s%s", (n++ ? ", " : ""), $i }'
+}
+
+# Addresses of the DC rules, by pref, as loaded now
+ruled() {
+    ip -4 rule show pref "$1" 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "to") print $(i + 1) }'
+}
+
+# The DCs of the link that are also an address of the pod. No port list, no DC: it stays closed.
+dcs=""
+if [ -n "${FW_DC_TCP_PORTS:-}" ] && [ -n "${FW_DC_UDP_PORTS:-}" ]; then
+    pod_addrs=$(ip -4 -o addr show 2>/dev/null | awk '{ sub("/.*", "", $4); print $4 }')
+    for route in ${S2S_ROUTES:-}; do
+        if echo "${pod_addrs}" | grep -qxF "${route%/*}"; then
+            dcs="${dcs:+${dcs} }${route%/*}"
+        fi
+    done
+fi
+# A DC about to be removed keeps the filter until its rules are gone
+filtered=$(for addr in ${dcs} $(ruled 50) $(ruled 51) $(ruled 52); do echo "${addr}"; done | sort -u)
+dc_rules=""
+if [ -n "${filtered}" ]; then
+    to_filtered="iifname \"${RW_TUN}\" ip daddr { $(commas "${filtered}") }"
+    if [ -n "${dcs}" ]; then
+        to_dc="iifname \"${RW_TUN}\" ip daddr { $(commas "${dcs}") } oifname \"${S2S_TUN}\""
+        dc_rules="${to_dc} tcp dport { $(commas "${FW_DC_TCP_PORTS}") } accept
+        ${to_dc} udp dport { $(commas "${FW_DC_UDP_PORTS}") } accept
+        ${to_dc} icmp type echo-request accept
+"
+    fi
+    dc_rules="${dc_rules}        ${to_filtered} meta l4proto tcp reject with tcp reset
+        ${to_filtered} reject"
 fi
 
 # Declaring an existing chain or counter keeps it: only the forward chain is replaced here,
@@ -69,6 +116,7 @@ flush chain ${TABLE} forward
 table ${TABLE} {
     chain forward {
         iifname "${S2S_TUN}" oifname "${RW_TUN}" ct state established,related accept
+        ${dc_rules}
         iifname "${RW_TUN}" oifname "${S2S_TUN}" accept
         jump exit
     }
@@ -81,6 +129,54 @@ EOF
         log "cannot close the exit: ${err}"
     fi
     exit 1
+fi
+
+ip_error=""
+ip_rule() {
+    if ! err=$(ip -4 rule "$@" 2>&1); then
+        # Never delete then add a rule that is right: the open connections would break
+        case "$1:${err}" in add:*"File exists"*) return 0 ;; esac
+        ip_error="ip -4 rule $*: ${err}"
+        return 1
+    fi
+}
+
+# Pref 0 holds the local table, which would take the DC first: pref 100 takes its place.
+# Open in the order 52, 100, remove 0, 51, 50. Close in the order 50, 51, 52, back to 0.
+sync_dc_rules() {
+    for pref in 50 51 52; do
+        for addr in $(ruled ${pref}); do
+            case " ${dcs} " in
+            *" ${addr} "*) ;;
+            *) ip_rule del pref ${pref} to "${addr}" || return 1 ;;
+            esac
+        done
+    done
+    if [ -z "${dcs}" ]; then
+        if [ -z "$(ip -4 rule show pref 0)" ]; then
+            ip_rule add pref 0 lookup local || return 1
+        fi
+        if [ -n "$(ip -4 rule show pref 100)" ]; then
+            ip_rule del pref 100 || return 1
+        fi
+        return 0
+    fi
+    for addr in ${dcs}; do
+        ip_rule add pref 52 to "${addr}" iif "${RW_TUN}" unreachable || return 1
+    done
+    ip_rule add pref 100 lookup local || return 1
+    if [ -n "$(ip -4 rule show pref 0)" ]; then
+        ip_rule del pref 0 || return 1
+    fi
+    # Only a /32 of the link: without it the user meets pref 52
+    for addr in ${dcs}; do
+        ip_rule add pref 51 to "${addr}" iif lo lookup main suppress_prefixlength 31 || return 1
+        ip_rule add pref 50 to "${addr}" iif "${RW_TUN}" lookup main suppress_prefixlength 31 || return 1
+    done
+}
+
+if ! sync_dc_rules; then
+    log "the DC of this node stays closed to the VPN: ${ip_error}"
 fi
 
 close_exit() {
