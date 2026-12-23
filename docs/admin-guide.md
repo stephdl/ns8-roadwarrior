@@ -465,7 +465,7 @@ downgrade to a version without them gives both rights back to every account.
 
 ### Profile
 
-On the Accounts page, **Download profile** gives `NAME@HOST.ovpn`. **Download archive** gives a
+On the Accounts page, **Download profile** gives `NAME@HOST.ovpn`. **Download ZIP archive** gives a
 zip with the same profile, the keys as separate files (`ca.crt`, `NAME.crt`, `NAME.key`,
 `tls-crypt.key`) and a second profile, `NAME@HOST-separate-files.ovpn`, that points to them. Use
 the archive for a client that asks for each file apart, like the GNOME network settings.
@@ -500,7 +500,7 @@ In password mode, an account can also ask for a 6 digit code from an authenticat
 3. Type the code the app shows. The authenticator is active once the code is accepted.
 
 The secret is shown once. A new setup replaces it, and the previous secret stays active until the
-new one is confirmed. **Reset authenticator** removes it: the user then logs in with the password
+new one is confirmed. **Remove authenticator** removes it: the user then logs in with the password
 only, or cannot log in at all when `totp_required` is on.
 
 ```sh
