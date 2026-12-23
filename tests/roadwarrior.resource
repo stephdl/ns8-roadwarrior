@@ -12,6 +12,7 @@ ${node_ip}          ${EMPTY}
 ${client_image}     ${EMPTY}
 ${SCENARIO}         install
 ${tun}              ${EMPTY}
+${FAR_END}          2099-01-01T00:00:00Z
 
 *** Keywords ***
 Enable the stephdl forge
@@ -105,9 +106,9 @@ Link of the hub node since
     RETURN    ${spokes}[0][connected_since]
 
 Connect kept client
-    [Documentation]    The client stays up after the call, for the next cases to run commands in it
-    [Arguments]    ${profile}
-    ${output} =    Execute Command    RW_KEEP_CLIENT=1 bash /root/vpn-client.sh ${client_image} /root/rw-${profile}.ovpn 2>&1
+    [Documentation]    The client stays up after the call, for the next cases to run commands in it. ${args} as in Connect client.
+    [Arguments]    ${profile}    ${args}=${EMPTY}
+    ${output} =    Execute Command    RW_KEEP_CLIENT=1 bash /root/vpn-client.sh ${client_image} /root/rw-${profile}.ovpn ${args} 2>&1
     Should Contain    ${output}    connected
 
 In client
@@ -188,3 +189,89 @@ Traefik logged a VPN address
 
 Restore the real nft
     Execute Command    runagent -m ${module_id} podman exec openvpn-server sh -c 'nft=$(command -v nft) && rm -f $nft.refuse && if [ -e $nft.real ]; then mv -f $nft.real $nft; fi'
+
+End time in
+    [Documentation]    UTC end time ${seconds} ahead of the node clock, in the format of expires_at
+    [Arguments]    ${seconds}
+    ${output} =    Execute Command    date -u -d "+${seconds} seconds" +%Y-%m-%dT%H:%M:%SZ
+    Should Match Regexp    ${output}    ^[0-9-]+T[0-9:]+Z$
+    RETURN    ${output}
+
+Seconds of
+    [Arguments]    ${time}
+    ${output} =    Execute Command    date -u -d ${time} +%s
+    ${value} =    Convert To Integer    ${output}
+    RETURN    ${value}
+
+Account in list
+    [Arguments]    ${name}
+    ${output} =    Run module action    list-accounts
+    ${accounts} =    Evaluate    {a["name"]: a for a in json.loads($output)}    modules=json
+    Should Be True    $name in $accounts    ${name} is not in the accounts
+    RETURN    ${accounts}[${name}]
+
+Set end date
+    [Arguments]    ${name}    ${expires_at}
+    Run module action    set-account-expiry    {"name": "${name}", "expires_at": "${expires_at}"}
+
+Account is expired
+    [Arguments]    ${name}
+    ${account} =    Account in list    ${name}
+    Should Be True    ${account}[expired]    ${name} is not expired
+
+Save profile with a short ping
+    [Documentation]    Copy of the saved profile that drops a dead session after 14 seconds, not the pushed 60. The server pings every 10.
+    [Arguments]    ${name}
+    ${rc} =    Execute Command    { cat /root/rw-${name}.ovpn; printf '\npull-filter ignore "ping-restart"\nping-restart 14\n'; } > /root/rw-${name}-ping.ovpn
+    ...    return_rc=True  return_stdout=False
+    Should Be Equal As Integers    ${rc}  0
+
+Session names
+    ${output} =    Run module action    get-vpn-status
+    ${names} =    Evaluate    [s["name"] for s in json.loads($output)["sessions"]]    modules=json
+    RETURN    ${names}
+
+Session is closed
+    [Arguments]    ${name}
+    ${names} =    Session names
+    Should Not Contain    ${names}    ${name}
+
+Kept client stopped
+    ${running} =    Execute Command    podman inspect -f '{{.State.Running}}' rw-client
+    Should Be Equal    ${running}    false
+
+Login events of
+    [Arguments]    ${name}
+    ${output} =    Run module action    get-login-history    {"name": "${name}"}
+    ${events} =    Evaluate    json.loads($output)["events"]    modules=json
+    RETURN    ${events}
+
+History has refused
+    [Documentation]    At least ${times} refused logins of ${name} for ${reason}, at ${since} or later in seconds of the node clock
+    [Arguments]    ${name}    ${reason}    ${since}=0    ${times}=1
+    ${events} =    Login events of    ${name}
+    ${since} =    Convert To Integer    ${since}
+    # Only the first iterable of a comprehension sees the Robot variables: zip carries $since in
+    ${count} =    Evaluate
+    ...    [(e["event"], e.get("reason")) for e, s in zip($events, itertools.repeat($since)) if e["time"] >= s].count(("refused", $reason))
+    ...    modules=itertools
+    Should Be True    ${count} >= ${times}    ${count} ${reason} refusals of ${name} in the history, ${times} expected
+
+Session timeout of the last login since
+    [Documentation]    session-timeout the server set for the last session, in its log since ${since}, in seconds of the node clock
+    [Arguments]    ${since}
+    ${output} =    Execute Command    journalctl --since @${since} -o cat | grep -o 'session-timeout [0-9]*' | tail -1 | cut -d' ' -f2
+    Should Match Regexp    ${output}    ^[0-9]+$    no session-timeout in the server log
+    ${value} =    Convert To Integer    ${output}
+    RETURN    ${value}
+
+Logout time of a session since
+    [Documentation]    Time of the logout of ${name} at ${since} or later, skipping the short logouts that follow a refusal
+    [Arguments]    ${name}    ${since}
+    ${events} =    Login events of    ${name}
+    ${since} =    Convert To Integer    ${since}
+    ${times} =    Evaluate
+    ...    [e["time"] for e, s in zip($events, itertools.repeat($since)) if e["event"] == "logout" and e.get("duration", 0) > 2 and e["time"] >= s]
+    ...    modules=itertools
+    Should Not Be Empty    ${times}    no logout of ${name} in the history
+    RETURN    ${times}[0]

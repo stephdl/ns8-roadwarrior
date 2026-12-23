@@ -37,6 +37,30 @@ Check if an account is locked while it exists
     ${error} =    Validation error of    configure-module    ${config}
     Should Be Equal    ${error}    auth_mode_locked
 
+Check if an expired password account is refused, its session token included
+    # Before the authenticator: the client answers no code
+    Save profile with a short ping    rwci
+    # Room for the action and a client start on a slow node: the login must come before the end
+    ${end} =    End time in    30
+    ${end_seconds} =    Seconds of    ${end}
+    Set end date    rwci    ${end}
+    Connect kept client    rwci-ping    rwci '${USER_PASSWORD}'
+    ${now} =    Node time
+    Should Be True    ${now} < ${end_seconds}    the client connected after the end, give it more time
+    Wait Until Keyword Succeeds    60s    1s    Session is closed    rwci
+    ${logout} =    Logout time of a session since    rwci    ${now}
+    Should Be True    ${end_seconds} - 1 <= ${logout} <= ${end_seconds} + 3    closed at ${logout}, end at ${end_seconds}
+    # The client comes back with its session token, then once with its password: both are refused
+    Wait Until Keyword Succeeds    60s    2s    Kept client stopped
+    History has refused    rwci    account_expired    ${end_seconds}    times=2
+    Account is expired    rwci
+    Remove kept client
+    ${end} =    End time in    86400
+    Set end date    rwci    ${end}
+    ${output} =    Connect client    rwci    rwci '${USER_PASSWORD}'
+    Should Contain    ${output}    connected
+    [Teardown]    Remove the end date of rwci
+
 Check if the authenticator can be set up
     ${output} =    Run module action    enroll-totp    {"name": "rwci"}
     ${secret} =    Execute Command    echo '${output}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["secret"])'
@@ -51,3 +75,9 @@ Check if the login history records the attempts
     ${output} =    Run module action    get-login-history    {"name": "rwci"}
     Should Contain    ${output}    "event": "login"
     Should Contain    ${output}    "reason": "wrong_password"
+
+*** Keywords ***
+Remove the end date of rwci
+    Remove kept client
+    Execute Command    rm -f /root/rw-rwci-ping.ovpn
+    Execute Command    api-cli run module/${module_id}/set-account-expiry --data '{"name": "rwci", "expires_at": ""}'

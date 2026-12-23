@@ -15,6 +15,7 @@ Take screenshots
     Take Screenshot    filename=${OUTPUT DIR}/browser/screenshot/1._Status.png
     Go To    https://${NODE_ADDR}/cluster-admin/#/apps/${module_id}?page=accounts
     Wait For Elements State    iframe >>> h2 >> text="Accounts"    visible    timeout=10s
+    Wait For Elements State    iframe >>> text=Valid until    visible    timeout=10s
     Sleep    5s
     Take Screenshot    filename=${OUTPUT DIR}/browser/screenshot/2._Accounts.png
     Go To    https://${NODE_ADDR}/cluster-admin/#/apps/${module_id}?page=sessions

@@ -85,6 +85,10 @@ Update roadwarrior to the image under test
     Connect kept client    rwupdate
     ${pushed_after} =    Pushed options
     Should Be Equal    ${pushed_after}    ${pushed}    the update changed the routes or the DNS of the clients
+    # The stable release may not know the field: read it only after the update
+    ${account} =    Account in list    rwupdate
+    Should Be Equal    ${account}[expires_at]    ${EMPTY}
+    Should Not Be True    ${account}[expired]
     # 30_password changes the login mode, which needs no account left
     [Teardown]    Remove the update account
 
