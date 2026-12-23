@@ -45,7 +45,7 @@ else:
         "expose_samba": om.is_true(conf["OVPN_EXPOSE_SAMBA"]),
         "expose_ssh": om.is_true(conf["OVPN_EXPOSE_SSH"]),
         "full_tunnel": om.is_true(conf["OVPN_FULL_TUNNEL"]),
-        "lan_networks": om.lan_networks(conf),
+        # No lan_access nor lan_networks: the saved ones stay, and lan_networks() is [] when off
     }
 # Errors an original instance on the same node causes, and that its removal clears:
 # its tun holds the network or the link address. A missing hub comes back with a restore of the hub.

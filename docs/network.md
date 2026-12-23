@@ -127,13 +127,13 @@ flowchart LR
     pod -- "link" --> node2
     pod -. "no link" .-> node3
     tun1 -. "no forward" .-> lan
-    pod -. "with lan_networks" .-> lan
+    pod -. "with lan_access" .-> lan
     pod -. "with full_tunnel" .-> internet
 ```
 
-The node does not forward packets from the tun zone. So a client reaches the services of the nodes that joined the hub, and nothing else, unless `full_tunnel` is on or `lan_networks` lists a network. The default route of the client stays on its own network: its Internet traffic does not enter the VPN, unless `full_tunnel` is on.
+The node does not forward packets from the tun zone. So a client reaches the services of the nodes that joined the hub, and nothing else, unless `full_tunnel` is on or `lan_access` is on with a network in `lan_networks`. The default route of the client stays on its own network: its Internet traffic does not enter the VPN, unless `full_tunnel` is on.
 
-The zone of the node never forwards, and a rootless module cannot add a firewalld policy. So the Internet and the LAN are reached from the hub pod: it masquerades the users behind the address of the hub node, without firewalld. The Internet needs `full_tunnel` on, the LAN a network in `lan_networks`.
+The zone of the node never forwards, and a rootless module cannot add a firewalld policy. So the Internet and the LAN are reached from the hub pod: it masquerades the users behind the address of the hub node, without firewalld. The Internet needs `full_tunnel` on, the LAN `lan_access` on with a network in `lan_networks`.
 
 The exit refuses the addresses of the hub node, read at each start, each save and each event: an address added later is refused only from then on, and a save of the settings applies it at once. The gateway and the neighbours of the node are refused only when they are on a private network.
 
@@ -178,11 +178,11 @@ The forward chain of the hub pod accepts the link traffic first, as before. Then
 1. replies to the users: drop from `node_addrs` and from the cluster VPN, accept from a listed network, and with `full_tunnel` on from any address outside the private and special ranges. A device of a removed network that keeps sending is dropped at the reload, its conntrack entry does not keep it open
 2. addresses in `node_addrs`: reject
 3. the cluster VPN: reject
-4. from the VPN network to a network of `lan_networks`, not toward the tunnels: accept, counter `lan_accepted`. Only with a list
+4. from the VPN network to a network of `lan_networks`, not toward the tunnels: accept, counter `lan_accepted`. Only with a list and the access on
 5. private and special ranges: reject
 6. the rest, the Internet: accept, counter `exit_accepted`. Only with `full_tunnel` on
 
-The policy drops what is left. So with the LAN only, the Internet is dropped. The `exit` and `exit_nat` chains load when `full_tunnel` is on or the list is not empty, in one transaction. If it fails, `exit` is flushed: the LAN and the Internet close, the nodes stay open through the link. If the base rules fail, `exit` is flushed too. The nodes then keep the forward rules loaded before, and `configure-module` fails with an error in the log. Events and `add-spoke` only log it. A reload can also fail before any rule changes: `podman exec` fails, `s2s.env` is missing, or the flush fails. The old rules may then still be loaded, so a removed network may still be open. The error says it, with the loaded state when the hub can read it. `lan_state` and `exit_state` read the loaded rules: with an empty list, or with `full_tunnel` off, they are `open` while the old rules still accept the LAN or the Internet. Save again.
+The policy drops what is left. So with the LAN only, the Internet is dropped. The `exit` and `exit_nat` chains load when `full_tunnel` is on or the list is not empty, in one transaction. If it fails, `exit` is flushed: the LAN and the Internet close, the nodes stay open through the link. If the base rules fail, `exit` is flushed too. The nodes then keep the forward rules loaded before, and `configure-module` fails with an error in the log. Events and `add-spoke` only log it. A reload can also fail before any rule changes: `podman exec` fails, `s2s.env` is missing, or the flush fails. The old rules may then still be loaded, so a removed network may still be open. The error says it, with the loaded state when the hub can read it. `lan_state` and `exit_state` read the loaded rules: with the access off or an empty list, or with `full_tunnel` off, they are `open` while the old rules still accept the LAN or the Internet. Save again.
 
 `node_addrs` holds the addresses of the hub node, plus the addresses of each node of the hub and of each shared Samba DC that are inside a listed network. A public address of a node stays reachable through the Internet exit, as before.
 
@@ -198,9 +198,11 @@ The paths in the pod:
 
 The `client-connect` hook pushes one route per listed network, with `full_tunnel` on or off. It skips a network that holds `trusted_ip`, the address the user connects from. When `trusted_ip` is private and `full_tunnel` is off, it also skips a network that holds an address of `hub_addresses` in `push.json`: the main address of the node, and the host if it is an address. Else the route to the server would enter the tunnel and the VPN would stop. With `full_tunnel` on, the client keeps a host route to its server. The hook logs each skipped route with the account name.
 
+With `lan_access` off, the list stays saved, but `push.json` and `firewall.env` are those of an empty list, byte for byte: no route, no rule, and no node can keep the LAN closed. The module reads the list through one function, which gives an empty list when the access is off. The containers and their scripts do not know the setting.
+
 The list is not in `server.env`: a change rewrites `push.json` and `firewall.env`, then reloads the rules, with no restart. A removed network is closed before the action ends. A new route comes at the next connection. The routes are pushed even while the LAN is closed: a change of the pushed options makes NetworkManager drop its routes at the next reconnect.
 
-`get-configuration` returns `lan_state`, `off`, `open`, `closed` or `unknown`, and `lan_blocked_by`. `exit_state` stays for the Internet only: it is `off` when only the LAN is on.
+`get-configuration` returns `lan_state`, `off`, `open`, `closed` or `unknown`, and `lan_blocked_by`. With the access off, `lan_state` is `off`, or `open` while the old rules are still loaded after a failed save, and `lan_blocked_by` is empty. `exit_state` stays for the Internet only: it is `off` when only the LAN is on.
 
 #### Addresses of the nodes
 

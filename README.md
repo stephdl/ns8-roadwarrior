@@ -17,14 +17,14 @@ flowchart LR
     end
     U -. "Internet and home LAN<br/>outside the tunnel,<br/>unless full_tunnel" .-> I[Internet]
     H -. "with full_tunnel" .-> I
-    H -. "with lan_networks" .-> L["LAN behind the hub node<br/>printer, NAS"]
+    H -. "with lan_access" .-> L["LAN behind the hub node<br/>printer, NAS"]
 ```
 
 The users connect to one node, the hub. The other nodes join the hub and are reached the same
 way. By default only the cluster goes through the tunnel: the Internet and the home network of the
 user stay outside. With `full_tunnel` on, the Internet traffic of the users also goes through the
-hub and leaves with the address of the hub node. With `lan_networks`, the users also reach the
-listed networks behind the hub node, like a printer or a NAS.
+hub and leaves with the address of the hub node. With `lan_access` on, the users also reach the
+networks of `lan_networks` behind the hub node, like a printer or a NAS.
 
 Each account gets a certificate in a `.ovpn` profile. In password mode the user also types the
 password of the user domain, and a code from an authenticator app when the account has one.
@@ -61,10 +61,10 @@ download its profile and give it to the user with the [user guide](docs/user-gui
 
 - One instance per node. Its users connect to one hub per VPN.
 - The VPN reaches the nodes only. The Internet needs `full_tunnel` on, and the LAN of the hub node
-  a network in `lan_networks`. The LAN behind another node is never reached.
+  `lan_access` on with a network in `lan_networks`. The LAN behind another node is never reached.
 - The LAN devices see the address of the hub node, not the user. A cluster node that is not a
   node of this hub is reached like any computer of the LAN, SSH included.
-- A NetworkManager session open while `lan_networks` changes loses its tunnel routes at its next
+- A NetworkManager session open while `lan_access` or `lan_networks` changes loses its tunnel routes at its next
   reconnect: the user turns the VPN off and on.
 - IPv4 only. With `full_tunnel` on, the clients refuse IPv6, so it does not leave outside the
   tunnel.

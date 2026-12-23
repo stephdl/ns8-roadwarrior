@@ -78,6 +78,8 @@ SETTINGS_DEFAULTS = {
     "OVPN_FULL_TUNNEL": "False",
     # Networks behind the hub node the users reach, space separated
     "OVPN_LAN_NETWORKS": "",
+    # Unset means on: a hub with a list before this setting stays open, one without stays closed
+    "OVPN_LAN_ACCESS": "True",
     "OVPN_SSH_PORTS": "",
     "OVPN_MODE": "hub",
     "OVPN_HUB": "",
@@ -105,6 +107,7 @@ BASE_PORTS = ["80/tcp", "443/tcp", "53/tcp", "53/udp"]
 # Python is_private also takes loopback and link-local: only these may be opened to the users
 PRIVATE_NETWORKS = [ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 MAX_LAN_NETWORKS = 20
+SYS_NET = "/sys/class/net"
 
 
 def log(*args):
@@ -149,9 +152,55 @@ def is_true(value):
     return str(value) == "True"
 
 
-def lan_networks(conf=None):
+def saved_lan_networks(conf=None):
+    """The list as saved, kept while the access is off."""
     conf = conf or settings()
     return conf["OVPN_LAN_NETWORKS"].split()
+
+
+def lan_networks(conf=None):
+    """Networks the users reach."""
+    conf = conf or settings()
+    # The only test of the access: every reader then closes the LAN as with an empty list
+    return saved_lan_networks(conf) if is_true(conf["OVPN_LAN_ACCESS"]) else []
+
+
+def lan_reserved_networks(rdb, rw_cidr):
+    """Networks a list may not overlap: the users network with its link, and the cluster VPN."""
+    cluster_net = rdb.get("cluster/network")
+    return [s2s_networks(rw_cidr)["supernet"]] + ([ipaddress.ip_network(cluster_net, strict=False)] if cluster_net else [])
+
+
+def on_card(name, seen=None):
+    """True for a network card, or for a bridge, bond or VLAN built on one."""
+    seen = set() if seen is None else seen
+    if name in seen:
+        return False
+    seen.add(name)
+    path = os.path.join(SYS_NET, name)
+    if os.path.exists(os.path.join(path, "device")):
+        return True
+    return any(on_card(entry[len("lower_"):], seen) for entry in os.listdir(path) if entry.startswith("lower_"))
+
+
+def node_networks(reserved):
+    """Private networks of the cards of this node that a list may hold, sorted. Empty if they cannot be read."""
+    try:
+        ifaces = json.loads(subprocess.run(["ip", "-j", "-4", "addr"], capture_output=True, text=True, check=True).stdout)
+        found = set()
+        for iface in ifaces:
+            addrs = [info for info in iface.get("addr_info", []) if "local" in info and info.get("prefixlen", 32) < 32]
+            if not addrs or not on_card(iface["ifname"]):
+                continue
+            for info in addrs:
+                net = ipaddress.ip_interface(f"{info['local']}/{info['prefixlen']}").network
+                # Alone, so one bad network does not hide the others
+                if check_lan_networks([net.with_prefixlen], reserved)[0]:
+                    found.add(net)
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as exc:
+        log(agent.SD_WARNING + f"cannot read the networks of the node: {exc}")
+        return []
+    return [net.with_prefixlen for net in sorted(found)]
 
 
 def check_lan_networks(entries, vpn_nets):
@@ -1016,7 +1065,7 @@ def exit_state(conf=None, status=None):
 def lan_state(conf=None, blockers=(), status=None):
     """State of the LAN access of the users, as loaded: "off", "open", "closed" or "unknown".
 
-    With an empty list it is "open" while the rules still accept a network, after a failed reload.
+    With the access off or an empty list it is "open" while the rules still accept a network, after a failed reload.
     """
     conf = conf or settings()
     if mode() != "hub" or not is_configured():
