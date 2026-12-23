@@ -319,12 +319,60 @@
                 :showCloseButton="false"
                 class="maxwidth"
               />
+              <cv-text-area
+                v-model="lanNetworks"
+                :label="$t('settings.lan_networks')"
+                :helper-text="$t('settings.lan_networks_helper')"
+                :invalid-message="error.lan_networks"
+                :disabled="stillLoading"
+                rows="4"
+                class="mg-bottom maxwidth"
+                ref="lan_networks"
+              />
+              <NsInlineNotification
+                v-if="lanNetworksChanged"
+                kind="info"
+                :title="$t('settings.lan_change_title')"
+                :description="$t('settings.lan_change_description')"
+                :showCloseButton="false"
+                class="maxwidth"
+              />
+              <NsInlineNotification
+                v-if="lanClosed"
+                kind="error"
+                :title="$t('settings.lan_closed_title')"
+                :description="
+                  lanBlockedBy.length
+                    ? $t('settings.lan_blocked_description', {
+                        nodes: lanBlockedBy.join(', '),
+                      })
+                    : $t('settings.lan_closed_description')
+                "
+                :showCloseButton="false"
+                class="maxwidth"
+              />
+              <NsInlineNotification
+                v-if="lanStillOpen"
+                kind="error"
+                :title="$t('settings.lan_still_open_title')"
+                :description="$t('settings.lan_still_open_description')"
+                :showCloseButton="false"
+                class="maxwidth"
+              />
             </template>
             <NsInlineNotification
               v-if="exitClosed"
               kind="error"
               :title="$t('settings.exit_closed_title')"
               :description="$t('settings.exit_closed_description')"
+              :showCloseButton="false"
+              class="maxwidth"
+            />
+            <NsInlineNotification
+              v-if="exitStillOpen"
+              kind="error"
+              :title="$t('settings.exit_still_open_title')"
+              :description="$t('settings.lan_still_open_description')"
               :showCloseButton="false"
               class="maxwidth"
             />
@@ -402,6 +450,10 @@ export default {
       // The warning and the error follow the saved value, not the toggle being edited
       savedFullTunnel: false,
       exitState: "unknown",
+      lanNetworks: "",
+      savedLanNetworks: [],
+      lanState: "off",
+      lanBlockedBy: [],
       sshPorts: [],
       sambaAvailable: false,
       ipAllowlist: "",
@@ -429,6 +481,7 @@ export default {
         totp_required: "",
         mode: "",
         hub: "",
+        lan_networks: "",
       },
     };
   },
@@ -450,6 +503,39 @@ export default {
         this.savedMode === "hub" &&
         this.savedFullTunnel &&
         this.exitState === "closed"
+      );
+    },
+    lanNetworkList() {
+      return this.lanNetworks
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line);
+    },
+    lanNetworksChanged() {
+      return (
+        this.configured &&
+        this.savedMode === "hub" &&
+        this.lanNetworkList.join("\n") !== this.savedLanNetworks.join("\n")
+      );
+    },
+    lanClosed() {
+      return this.savedMode === "hub" && this.lanState === "closed";
+    },
+    // A failed save can leave the old rules loaded: compare the state with the saved values, never with the form
+    lanStillOpen() {
+      return (
+        !this.stillLoading &&
+        this.savedMode === "hub" &&
+        !this.savedLanNetworks.length &&
+        this.lanState === "open"
+      );
+    },
+    exitStillOpen() {
+      return (
+        !this.stillLoading &&
+        this.savedMode === "hub" &&
+        !this.savedFullTunnel &&
+        this.exitState === "open"
       );
     },
     // Another hub whose network and link overlap this one: allowed, but the users cannot tell the two VPNs apart
@@ -555,7 +641,11 @@ export default {
     },
     scheduleLeaderLinkCheck() {
       clearTimeout(this.leaderLinkTimer);
-      if (!this.leaderLinkDown && this.exitState !== "unknown") {
+      if (
+        !this.leaderLinkDown &&
+        this.exitState !== "unknown" &&
+        this.lanState !== "unknown"
+      ) {
         this.leaderLinkChecksLeft = 0;
       }
       if (this.leaderLinkChecksLeft > 0) {
@@ -576,6 +666,8 @@ export default {
           this.clusterAdminUrl = config.cluster_admin_url || "";
           this.leaderLinkDown = config.leader_link_down || false;
           this.exitState = config.exit_state || "unknown";
+          this.lanState = config.lan_state || "off";
+          this.lanBlockedBy = config.lan_blocked_by || [];
           this.scheduleLeaderLinkCheck();
         },
         aborted: stop,
@@ -601,6 +693,11 @@ export default {
       this.savedFullTunnel = this.fullTunnel;
       // An older backend sends no state: read it as not known yet
       this.exitState = config.exit_state || "unknown";
+      // An older backend sends no list and no state: read them as empty and off
+      this.savedLanNetworks = config.lan_networks || [];
+      this.lanNetworks = this.savedLanNetworks.join("\n");
+      this.lanState = config.lan_state || "off";
+      this.lanBlockedBy = config.lan_blocked_by || [];
       this.sshPorts = config.ssh_ports || [];
       this.ipAllowlist = config.ip_allowlist;
       this.clusterAdminUrl = config.cluster_admin_url || "";
@@ -658,6 +755,14 @@ export default {
     configureModuleValidationFailed(validationErrors) {
       this.loading.configureModule = false;
       for (const validationError of validationErrors) {
+        // The message names the bad entry, so it is translated here and shown as is
+        if (validationError.parameter === "lan_networks") {
+          this.error.lan_networks = this.$t(
+            "settings." + validationError.error,
+            { network: validationError.value }
+          );
+          continue;
+        }
         this.error[validationError.parameter] =
           "settings." + validationError.error;
       }
@@ -685,6 +790,7 @@ export default {
         expose_samba: this.exposeSamba,
         expose_ssh: this.exposeSsh,
         full_tunnel: this.fullTunnel,
+        lan_networks: this.lanNetworkList,
       });
     },
     configureFailed(message) {
