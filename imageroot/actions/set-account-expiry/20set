@@ -51,12 +51,10 @@ if must_kill:
     om.save_json(KILL_PENDING, sorted(pending | {name}))
 om.save_accounts(accounts)
 
-if must_kill and om.server_running():
-    proc = om.podman_exec("ovpn-mgmt", "kill", name, check=False)
-    if proc.returncode != 0 and f"common name '{name}' not found" not in proc.stderr:
-        print(agent.SD_ERR + f"the end date of {name} is saved, but its open session could not be closed,"
-              " it may stay open beyond the date: send the same date again to retry", file=sys.stderr)
-        sys.exit(1)
+if must_kill and om.server_running() and om.close_sessions(name) is False:
+    print(agent.SD_ERR + f"the end date of {name} is saved, but its open session could not be closed,"
+          " it may stay open beyond the date: send the same date again to retry", file=sys.stderr)
+    sys.exit(1)
 if name in pending or must_kill:
     pending.discard(name)
     om.save_json(KILL_PENDING, sorted(pending))

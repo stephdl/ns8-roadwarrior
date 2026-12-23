@@ -405,6 +405,10 @@ session state, the disabled flag, the creation and the last login time. It also 
   The session token stops working too, so the user types the password and the code again. It
   returns `no_session` if the account is not connected.
 
+When the open session cannot be closed, these four actions fail, so you know it may still be open.
+`disable-account` and `renew-account` have saved their change: run `kill-session` to retry.
+`remove-account` has revoked the certificate but keeps the account: run it again.
+
 Certificates and the revocation list last 10 years, the CA 20 years. The Status page warns 90 days
 before the CA expires.
 

@@ -9,6 +9,7 @@
 
 import json
 import sys
+import agent
 import ovpn_module as om
 
 request = json.load(sys.stdin)
@@ -20,7 +21,11 @@ if name not in accounts:
 # Expired certificates are revoked too: revoke also frees the name for a new account
 if om.pki_list().get(name, {}).get("status") in ("valid", "expired"):
     om.podman_exec("ovpn-pki", "revoke", name)
-om.podman_exec("ovpn-mgmt", "kill", name, check=False)
+if om.close_sessions(name) is False:
+    # Keep the account, or nothing could retry
+    print(agent.SD_ERR + f"the certificate of {name} is revoked, but its open session could not be closed:"
+          " remove the account again to retry", file=sys.stderr)
+    sys.exit(1)
 totp = om.load_totp()
 if totp.pop(name, None) is not None:
     om.save_totp(totp)
