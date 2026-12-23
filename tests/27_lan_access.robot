@@ -152,7 +152,8 @@ Check if the hook skips a route that would take the server into the tunnel
 
 Check if the hook skips the LAN of the server for a user at the office
     [Documentation]    The rule needs a hub address inside a listed network, so a private main address
-    ${private} =    Evaluate    any(ipaddress.ip_address($node_ip) in ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))    modules=ipaddress
+    # A comprehension cannot see the Robot variables: they come in as arguments of a lambda
+    ${private} =    Evaluate    (lambda ip: any(ip in ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))(ipaddress.ip_address($node_ip))    modules=ipaddress
     Skip If    not ${private}    the main address of the node is public: no private LAN holds the server
     Save LAN settings    ["${LAN}", "${node_ip}/32"]    false
     ${office_route} =    Set Variable    route ${node_ip} 255.255.255.255
@@ -285,7 +286,8 @@ Create the test LANs
 The node does not use
     [Arguments]    ${network}
     ${used} =    Execute Command    ip -4 -o addr show | awk '{print $4}'; ip -4 route show table all | awk '{print ($1 ~ /^[0-9]/) ? $1 : $2}'
-    ${overlaps} =    Evaluate    sorted({n for n in $used.split() if re.match(r"[0-9.]+(/[0-9]+)?$", n) and ipaddress.ip_network(n, strict=False).overlaps(ipaddress.ip_network($network))})    modules=ipaddress,re
+    # A comprehension cannot see the Robot variables: they come in as arguments of a lambda
+    ${overlaps} =    Evaluate    (lambda used, net: sorted({n for n in used if re.match(r"[0-9.]+(/[0-9]+)?$", n) and ipaddress.ip_network(n, strict=False).overlaps(net)}))($used.split(), ipaddress.ip_network($network))    modules=ipaddress,re
     Should Be Empty    ${overlaps}    the node already uses ${overlaps}, inside the test LAN ${network}: creating it would cut the connection of the tests. Pick another network for the test LANs.
 
 Create a test LAN
