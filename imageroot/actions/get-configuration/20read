@@ -34,6 +34,7 @@ json.dump({
     "expose_samba": om.is_true(conf["OVPN_EXPOSE_SAMBA"]),
     "expose_ssh": om.is_true(conf["OVPN_EXPOSE_SSH"]),
     "full_tunnel": om.is_true(conf["OVPN_FULL_TUNNEL"]),
+    "require_post_quantum": om.is_true(conf["OVPN_REQUIRE_POST_QUANTUM"]),
     "exit_state": om.exit_state(conf, status),
     # A node of a hub keeps the setting for a return to hub, but opens no LAN
     "lan_access": om.mode() == "hub" and bool(om.lan_networks(conf)),

@@ -6,9 +6,10 @@ Resource    roadwarrior.resource
 ${LAN_NETWORK}    192.168.141.0/24
 
 *** Test Cases ***
-Turn on the full tunnel and list a LAN before the backup
+Turn on the full tunnel, the post-quantum switch and list a LAN before the backup
     # Off, not on: a lost value reads as on, so only off can show the loss
-    ${config} =    Configuration    certificate_password    rwci.test    full_tunnel=true    lan_networks=["${LAN_NETWORK}"]    lan_access=false
+    # The post-quantum switch is the other way: a lost value reads as off, so only on can show the loss
+    ${config} =    Configuration    certificate_password    rwci.test    full_tunnel=true    lan_networks=["${LAN_NETWORK}"]    lan_access=false    require_post_quantum=true
     Run module action    configure-module    ${config}
 
 Set an end date and remove the LAN right of rwci before the backup
@@ -100,6 +101,19 @@ Check if the restore keeps the full tunnel
     ${config} =    Run task    module/${module_id}/get-configuration    {}
     Should Be Equal    ${config}[full_tunnel]    ${TRUE}
     Wait Until Keyword Succeeds    30 seconds    3 seconds    Exit rules are loaded
+
+Check if the restore keeps the post-quantum switch
+    Wait Until Keyword Succeeds    120 seconds    5 seconds    Server is running
+    ${since} =    Node time
+    ${config} =    Run task    module/${module_id}/get-configuration    {}
+    Should Be Equal    ${config}[require_post_quantum]    ${TRUE}
+    ${value} =    Module environment    OVPN_REQUIRE_POST_QUANTUM
+    Should Be Equal    ${value}    True
+    ${conf} =    Server configuration
+    Should Contain X Times    ${conf}    ${PQ_LINE}    1
+    Save older profile    rwci    rwci-x25519    tls-groups X25519
+    Older client is refused    rwci-x25519    no suitable key share    ${since}    rwci '${USER_PASSWORD}'
+    [Teardown]    Execute Command    rm -f /root/rw-rwci-x25519.ovpn
 
 Check if the restore keeps the LAN networks
     Wait Until Keyword Succeeds    120 seconds    5 seconds    Server is running

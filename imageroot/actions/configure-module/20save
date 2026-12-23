@@ -47,6 +47,8 @@ agent.set_env("OVPN_TOTP_REQUIRED", str(bool(request.get("totp_required")) and p
 # A request without it keeps the saved value: a node of a hub and older callers never send it
 if "full_tunnel" in request:
     agent.set_env("OVPN_FULL_TUNNEL", str(bool(request["full_tunnel"])))
+if "require_post_quantum" in request:
+    agent.set_env("OVPN_REQUIRE_POST_QUANTUM", str(bool(request["require_post_quantum"])))
 if "lan_access" in request:
     agent.set_env("OVPN_LAN_ACCESS", str(bool(request["lan_access"])))
 if "lan_networks" in request:

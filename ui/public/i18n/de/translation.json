@@ -305,7 +305,15 @@
     "module_not_found": "Der Hub kennt diese Instanz nicht",
     "csr_mismatch": "Die Anfrage dieses Knotens trägt nicht seinen eigenen Namen. Erneut speichern",
     "hub_on_leader": "Leader-Knoten {node}",
-    "hub_on_worker": "Worker-Knoten {node}"
+    "hub_on_worker": "Worker-Knoten {node}",
+    "network_title": "Adresse und Netzwerk",
+    "security_title": "Verbindungssicherheit",
+    "reach_node_title": "Auf diesem Knoten",
+    "reach_hub_title": "Über den Hub",
+    "require_post_quantum": "Post-Quantum-Schlüsselaustausch verlangen",
+    "require_post_quantum_tooltip": "Schützt den heute aufgezeichneten Datenverkehr vor einem künftigen Quantencomputer. Wenn Sie diese Option ändern, werden alle VPN-Sitzungen einmal geschlossen. Die Benutzer behalten ihr Profil.",
+    "require_post_quantum_warning_title": "Ältere VPN-Apps können sich nicht mehr verbinden",
+    "require_post_quantum_warning_description": "Apps, die mit einer OpenSSL-Version vor 3.5 gebaut wurden, werden abgewiesen, zum Beispiel unter Debian 12 oder Ubuntu 24.04. Die App nennt keinen brauchbaren Grund, höchstens \"TLS handshake failed\". Warnen Sie die Benutzer, bevor Sie speichern."
   },
   "sessions": {
     "title": "Sitzungen",

@@ -305,7 +305,15 @@
     "module_not_found": "Le hub ne connaît pas cette instance",
     "csr_mismatch": "La requête de ce nœud ne porte pas son propre nom. Enregistrez à nouveau",
     "hub_on_leader": "nœud leader {node}",
-    "hub_on_worker": "nœud worker {node}"
+    "hub_on_worker": "nœud worker {node}",
+    "network_title": "Adresse et réseau",
+    "security_title": "Sécurité de la connexion",
+    "reach_node_title": "Sur ce nœud",
+    "reach_hub_title": "Par le hub",
+    "require_post_quantum": "Exiger l'échange de clés post-quantique",
+    "require_post_quantum_tooltip": "Protège le trafic enregistré aujourd'hui contre un futur ordinateur quantique. Modifier cette option ferme une fois toutes les sessions VPN. Les utilisateurs gardent leur profil.",
+    "require_post_quantum_warning_title": "Les anciennes applications VPN ne peuvent plus se connecter",
+    "require_post_quantum_warning_description": "Les applications construites avec une version d'OpenSSL antérieure à la 3.5 sont refusées, par exemple sous Debian 12 ou Ubuntu 24.04. L'application ne donne aucune raison utile, au mieux \"TLS handshake failed\". Prévenez les utilisateurs avant d'enregistrer."
   },
   "sessions": {
     "title": "Sessions",

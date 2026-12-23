@@ -103,6 +103,10 @@ cannot read, or a value that is not a whole number for this account, refuses the
 `error`: a fault must not let an expired account in with no limit. The other accounts are not
 touched by a bad value.
 
+### The key exchange
+
+The user tunnel takes the best key exchange both sides know. With a recent client it is `X25519MLKEM768`. An older client uses `X25519`, or TLS 1.2. With **Require post-quantum key exchange** on, the user server gets `tls-groups X25519MLKEM768`. A client without it fails the handshake: `no suitable key share` for X25519, `no shared cipher` for TLS 1.2. With the switch off, the line is not there and the file is the same as before the option existed. The link between the nodes always has this line, so it does not depend on the switch.
+
 ## Where the packets can go
 
 ```mermaid

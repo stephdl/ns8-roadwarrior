@@ -75,6 +75,8 @@ Update roadwarrior to the image under test
         Should Be Equal    ${after}[${key}]    ${config}[${key}]    ${key} changed during the update
     END
     Should Be Equal    ${after}[full_tunnel]    ${FALSE}
+    # The stable release has no such setting: an update leaves it off
+    Should Be Equal    ${after}[require_post_quantum]    ${FALSE}
     Should Be Empty    ${after}[lan_networks]
     Should Be Equal    ${after}[lan_state]    off
     # A hub without a list is off after the update, with no step of the user

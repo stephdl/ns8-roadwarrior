@@ -14,6 +14,7 @@
             "expose_samba": true,
             "expose_ssh": false,
             "full_tunnel": false,
+            "require_post_quantum": false,
             "lan_access": true,
             "lan_networks": ["192.168.1.0/24"],
             "mode": "hub"
@@ -71,6 +72,10 @@
         "full_tunnel": {
             "type": "boolean",
             "description": "Send all the traffic of the users through the hub, which reaches the Internet from its node. Omitted: the saved value stays."
+        },
+        "require_post_quantum": {
+            "type": "boolean",
+            "description": "Hub only. Accept only the clients that offer the post-quantum key exchange X25519MLKEM768, and refuse the older ones. Changing it restarts the user server, so every session starts again. Omitted: the saved value stays."
         },
         "lan_access": {
             "type": "boolean",

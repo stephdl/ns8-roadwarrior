@@ -305,7 +305,15 @@
     "module_not_found": "O hub não conhece esta instância",
     "csr_mismatch": "O pedido deste nó não tem o seu próprio nome. Guarde novamente",
     "hub_on_leader": "nó líder {node}",
-    "hub_on_worker": "nó worker {node}"
+    "hub_on_worker": "nó worker {node}",
+    "network_title": "Endereço e rede",
+    "security_title": "Segurança da ligação",
+    "reach_node_title": "Neste nó",
+    "reach_hub_title": "Através do hub",
+    "require_post_quantum": "Exigir troca de chaves pós-quântica",
+    "require_post_quantum_tooltip": "Protege o tráfego gravado hoje contra um futuro computador quântico. Alterar esta opção fecha todas as sessões VPN uma vez. Os utilizadores mantêm o seu perfil.",
+    "require_post_quantum_warning_title": "As aplicações VPN mais antigas deixam de se poder ligar",
+    "require_post_quantum_warning_description": "As aplicações compiladas com uma versão do OpenSSL anterior à 3.5 são recusadas, por exemplo no Debian 12 ou no Ubuntu 24.04. A aplicação não dá nenhum motivo útil, no máximo \"TLS handshake failed\". Avise os utilizadores antes de guardar."
   },
   "sessions": {
     "title": "Sessões",

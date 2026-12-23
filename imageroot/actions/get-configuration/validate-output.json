@@ -15,6 +15,7 @@
             "expose_samba": true,
             "expose_ssh": false,
             "full_tunnel": false,
+            "require_post_quantum": false,
             "exit_state": "off",
             "lan_access": true,
             "lan_networks": ["192.168.1.0/24"],
@@ -49,6 +50,7 @@
         "expose_samba",
         "expose_ssh",
         "full_tunnel",
+        "require_post_quantum",
         "exit_state",
         "lan_access",
         "lan_networks",
@@ -97,6 +99,10 @@
         "full_tunnel": {
             "type": "boolean",
             "description": "All the traffic of the users goes through the hub to the Internet"
+        },
+        "require_post_quantum": {
+            "type": "boolean",
+            "description": "The user server accepts only the clients that offer X25519MLKEM768"
         },
         "exit_state": {
             "type": "string",

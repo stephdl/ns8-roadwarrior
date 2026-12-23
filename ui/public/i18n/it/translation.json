@@ -305,7 +305,15 @@
     "module_not_found": "L'hub non conosce questa istanza",
     "csr_mismatch": "La richiesta di questo nodo non porta il suo nome. Salva di nuovo",
     "hub_on_leader": "nodo leader {node}",
-    "hub_on_worker": "nodo worker {node}"
+    "hub_on_worker": "nodo worker {node}",
+    "network_title": "Indirizzo e rete",
+    "security_title": "Sicurezza della connessione",
+    "reach_node_title": "Su questo nodo",
+    "reach_hub_title": "Attraverso l'hub",
+    "require_post_quantum": "Richiedi lo scambio di chiavi post-quantistico",
+    "require_post_quantum_tooltip": "Protegge il traffico registrato oggi da un futuro computer quantistico. Modificare questa opzione chiude una volta tutte le sessioni VPN. Gli utenti mantengono il loro profilo.",
+    "require_post_quantum_warning_title": "Le app VPN più vecchie non possono più connettersi",
+    "require_post_quantum_warning_description": "Le app compilate con una versione di OpenSSL precedente alla 3.5 vengono rifiutate, per esempio su Debian 12 o Ubuntu 24.04. L'app non dà alcun motivo utile, al massimo \"TLS handshake failed\". Avvisa gli utenti prima di salvare."
   },
   "sessions": {
     "title": "Sessioni",

@@ -80,6 +80,7 @@ SETTINGS_DEFAULTS = {
     "OVPN_EXPOSE_SAMBA": "False",
     "OVPN_EXPOSE_SSH": "False",
     "OVPN_FULL_TUNNEL": "False",
+    "OVPN_REQUIRE_POST_QUANTUM": "False",
     # Networks behind the hub node the users reach, space separated
     "OVPN_LAN_NETWORKS": "",
     # Unset means on: a hub with a list before this setting stays open, one without stays closed
@@ -876,6 +877,8 @@ def write_server_runtime(rdb, skip_module=""):
         "AUTH_MODE": conf["OVPN_AUTH_MODE"],
         # Every session must start again to get or drop the default route
         "OVPN_FULL_TUNNEL": str(full_tunnel),
+        # A change restarts the user server, so every session starts again under the new rule
+        "OVPN_REQUIRE_POST_QUANTUM": str(is_true(conf["OVPN_REQUIRE_POST_QUANTUM"])),
     }
     if write_if_changed(SERVER_ENV, env_text(server_env)):
         changed.add(SERVER_UNIT)

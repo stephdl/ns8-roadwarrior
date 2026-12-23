@@ -226,6 +226,7 @@ not use the VPN DNS. Then:
 | A company printer or NAS does not answer | Your home network may use the same addresses. Tell your administrator |
 | After an outage, nothing works | Turn the VPN off and on. With all the traffic in the VPN, download your profile again |
 | `Linux can't add IPv6 to interface tun0` | IPv6 is turned off on your system: add the option of the openvpn command above |
+| `TLS handshake failed` | Your network may block the VPN, or the server does not answer: try another network. If it still fails, your VPN app may be too old for this VPN: update it. Else ask your administrator |
 | Connected, but the app does not open | Follow the checks above |
 
 Give your administrator the time of the failure: they see the reason in your login history.
