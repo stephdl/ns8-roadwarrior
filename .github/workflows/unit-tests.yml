@@ -1,0 +1,19 @@
+name: "Unit tests"
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: "Python ${{ matrix.python }}"
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - run: tests/unit/run.sh ${{ matrix.python }}
