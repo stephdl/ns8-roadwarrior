@@ -937,6 +937,7 @@ export default {
       downloadFrom: "",
       downloadTo: "",
       downloadAllRequest: 0,
+      totpRequest: 0,
       periodError: "",
       isShownDownloadAllModal: false,
       isShownHistoryModal: false,
@@ -1139,6 +1140,7 @@ export default {
   beforeDestroy() {
     clearTimeout(this.listAgainTimer);
     this.downloadAllRequest++;
+    this.totpRequest++;
   },
   methods: {
     getConfiguration() {
@@ -1505,34 +1507,48 @@ export default {
     },
     async downloadProfile(row, format = "ovpn") {
       this.error.action = "";
-      const seal = await createSealKey();
+      const fail = this.actionFailed("download-client-config");
+      let seal;
+      try {
+        seal = await createSealKey();
+      } catch (e) {
+        fail(this.$t("accounts.browser_not_supported"));
+        return;
+      }
       this.runModuleTask({
         action: "download-client-config",
         data: { name: row.name, format, public_key: seal.publicKey },
         // The profile holds the private key of the client
         isNotificationHidden: true,
         completed: async (sealed) => {
-          const result = await openSealed(sealed, seal.privateKey);
-          const blob = result.archive
-            ? new Blob(
-                [Uint8Array.from(atob(result.archive), (c) => c.charCodeAt(0))],
-                { type: "application/zip" }
-              )
-            : new Blob([result.profile], {
-                type: "application/x-openvpn-profile",
-              });
-          this.saveBlob(blob, result.filename);
+          try {
+            const result = await openSealed(sealed, seal.privateKey);
+            const blob = result.archive
+              ? new Blob(
+                  [
+                    Uint8Array.from(atob(result.archive), (c) =>
+                      c.charCodeAt(0)
+                    ),
+                  ],
+                  { type: "application/zip" }
+                )
+              : new Blob([result.profile], {
+                  type: "application/x-openvpn-profile",
+                });
+            this.saveBlob(blob, result.filename);
+          } catch (e) {
+            fail(this.$t("accounts.profile_decryption_failed"));
+          }
         },
         validationFailed: (errors) => {
-          this.actionFailed("download-client-config")(
-            this.$t("accounts." + errors[0].error)
-          );
+          fail(this.$t("accounts." + errors[0].error));
         },
-        aborted: this.actionFailed("download-client-config"),
-        failed: this.actionFailed("download-client-config"),
+        aborted: fail,
+        failed: fail,
       });
     },
     async startEnrollment(row) {
+      const request = ++this.totpRequest;
       this.totpAccount = row.name;
       this.totpCode = "";
       this.enrollment = null;
@@ -1541,35 +1557,57 @@ export default {
       this.error.confirmTotp = "";
       this.error.code = "";
       this.isShownTotpModal = true;
+      this.loading.confirmTotp = false;
       this.loading.enrollTotp = true;
-      const seal = await createSealKey();
+      const fail = (message) => {
+        if (request !== this.totpRequest) {
+          return;
+        }
+        this.error.enrollTotp = message;
+        this.loading.enrollTotp = false;
+      };
+      let seal;
+      try {
+        seal = await createSealKey();
+      } catch (e) {
+        fail(this.$t("accounts.browser_not_supported"));
+        return;
+      }
+      if (request !== this.totpRequest) {
+        return;
+      }
       this.runModuleTask({
         action: "enroll-totp",
         data: { name: row.name, public_key: seal.publicKey },
         isNotificationHidden: true,
         completed: async (sealed) => {
-          const result = await openSealed(sealed, seal.privateKey);
-          this.enrollment = result;
-          this.qrDataUrl = await QRCode.toDataURL(result.uri, { margin: 1 });
-          this.loading.enrollTotp = false;
-          this.$nextTick(() => this.focusElement("code"));
+          try {
+            const result = await openSealed(sealed, seal.privateKey);
+            const qrDataUrl = await QRCode.toDataURL(result.uri, { margin: 1 });
+            if (request !== this.totpRequest) {
+              return;
+            }
+            this.enrollment = result;
+            this.qrDataUrl = qrDataUrl;
+            this.loading.enrollTotp = false;
+            this.$nextTick(() => this.focusElement("code"));
+          } catch (e) {
+            fail(this.$t("accounts.decryption_failed"));
+          }
         },
         validationFailed: (errors) => {
-          this.error.enrollTotp = this.$t("accounts." + errors[0].error);
-          this.loading.enrollTotp = false;
+          fail(this.$t("accounts." + errors[0].error));
         },
-        aborted: (message) => {
-          this.error.enrollTotp = message;
-          this.loading.enrollTotp = false;
-        },
-        failed: (message) => {
-          this.error.enrollTotp = message;
-          this.loading.enrollTotp = false;
-        },
+        aborted: fail,
+        failed: fail,
       });
     },
     hideTotpModal() {
+      // A late answer must not bring the secret back or touch a reopened window
+      this.totpRequest++;
       this.isShownTotpModal = false;
+      this.loading.enrollTotp = false;
+      this.loading.confirmTotp = false;
       // Forget the secret: it cannot be shown again
       this.enrollment = null;
       this.qrDataUrl = "";
@@ -1579,29 +1617,35 @@ export default {
       if (!/^\d{6}$/.test(this.totpCode)) {
         return;
       }
+      const request = this.totpRequest;
       this.loading.confirmTotp = true;
       this.error.code = "";
       this.error.confirmTotp = "";
+      const fail = (message) => {
+        if (request !== this.totpRequest) {
+          return;
+        }
+        this.error.confirmTotp = message;
+        this.loading.confirmTotp = false;
+      };
       this.runModuleTask({
         action: "confirm-totp",
         data: { name: this.totpAccount, code: this.totpCode },
         completed: () => {
-          this.loading.confirmTotp = false;
-          this.hideTotpModal();
+          if (request === this.totpRequest) {
+            this.hideTotpModal();
+          }
           this.listAccounts();
         },
         validationFailed: (errors) => {
+          if (request !== this.totpRequest) {
+            return;
+          }
           this.loading.confirmTotp = false;
           this.error.code = "accounts." + errors[0].error;
         },
-        aborted: (message) => {
-          this.error.confirmTotp = message;
-          this.loading.confirmTotp = false;
-        },
-        failed: (message) => {
-          this.error.confirmTotp = message;
-          this.loading.confirmTotp = false;
-        },
+        aborted: fail,
+        failed: fail,
       });
     },
     showResetTotpModal(row) {

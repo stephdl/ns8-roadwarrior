@@ -156,6 +156,7 @@
     "period_too_large": "Aldi honetako historia handiegia da deskargatzeko. Aukeratu aldi laburragoa.",
     "browser_not_supported": "Nabigatzaile honek ezin ditu zifratutako datuak ireki. Erabili nabigatzaile berri bat eta ireki orri hau HTTPS bidez.",
     "decryption_failed": "Ezin izan dira datuak deszifratu. Itxi leiho hau eta saiatu berriro.",
+    "profile_decryption_failed": "Ezin izan da profila deszifratu. Deskargatu berriro.",
     "totp_needs_password": "Autentifikatzaileak pasahitzarekin saioa hastea behar du",
     "enroll_totp_title": "{name} kontuaren autentifikatzailea",
     "totp_once_title": "Sekretua behin bakarrik erakusten da",

@@ -156,6 +156,7 @@
     "period_too_large": "O histórico deste período é demasiado grande para transferir. Escolha um período mais curto.",
     "browser_not_supported": "Este navegador não consegue abrir dados cifrados. Use um navegador recente e abra esta página por HTTPS.",
     "decryption_failed": "Não foi possível decifrar os dados. Feche esta janela e tente novamente.",
+    "profile_decryption_failed": "Não foi possível decifrar o perfil. Transfira-o novamente.",
     "totp_needs_password": "O autenticador requer acessos com palavra-passe",
     "enroll_totp_title": "Autenticador de {name}",
     "totp_once_title": "O segredo é mostrado uma só vez",

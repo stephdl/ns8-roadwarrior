@@ -156,6 +156,7 @@
     "period_too_large": "Der Verlauf dieses Zeitraums ist zu groß zum Herunterladen. Wählen Sie einen kürzeren Zeitraum.",
     "browser_not_supported": "Dieser Browser kann keine verschlüsselten Daten öffnen. Verwenden Sie einen aktuellen Browser und öffnen Sie diese Seite über HTTPS.",
     "decryption_failed": "Die Daten konnten nicht entschlüsselt werden. Schließen Sie dieses Fenster und versuchen Sie es erneut.",
+    "profile_decryption_failed": "Das Profil konnte nicht entschlüsselt werden. Laden Sie es erneut herunter.",
     "totp_needs_password": "Der Authenticator erfordert Anmeldungen mit Passwort",
     "enroll_totp_title": "Authenticator für {name}",
     "totp_once_title": "Das Geheimnis wird nur einmal angezeigt",
