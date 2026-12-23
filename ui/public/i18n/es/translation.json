@@ -305,7 +305,11 @@
     "module_not_found": "El hub no conoce esta instancia",
     "csr_mismatch": "La solicitud de este nodo no lleva su propio nombre. Guarde de nuevo",
     "hub_on_leader": "nodo líder {node}",
-    "hub_on_worker": "nodo worker {node}"
+    "hub_on_worker": "nodo worker {node}",
+    "network_title": "Dirección y red",
+    "security_title": "Seguridad de la conexión",
+    "reach_node_title": "En este nodo",
+    "reach_hub_title": "A través del hub"
   },
   "sessions": {
     "title": "Sesiones",

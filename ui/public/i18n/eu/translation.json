@@ -305,7 +305,11 @@
     "module_not_found": "Hub-ak ez du instantzia hau ezagutzen",
     "csr_mismatch": "Nodo honen eskaerak ez du bere izena. Gorde berriro",
     "hub_on_leader": "{node} nodo liderra",
-    "hub_on_worker": "{node} worker nodoa"
+    "hub_on_worker": "{node} worker nodoa",
+    "network_title": "Helbidea eta sarea",
+    "security_title": "Konexioaren segurtasuna",
+    "reach_node_title": "Nodo honetan",
+    "reach_hub_title": "Hub-aren bidez"
   },
   "sessions": {
     "title": "Saioak",

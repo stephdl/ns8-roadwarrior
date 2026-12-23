@@ -305,7 +305,11 @@
     "module_not_found": "L'hub non conosce questa istanza",
     "csr_mismatch": "La richiesta di questo nodo non porta il suo nome. Salva di nuovo",
     "hub_on_leader": "nodo leader {node}",
-    "hub_on_worker": "nodo worker {node}"
+    "hub_on_worker": "nodo worker {node}",
+    "network_title": "Indirizzo e rete",
+    "security_title": "Sicurezza della connessione",
+    "reach_node_title": "Su questo nodo",
+    "reach_hub_title": "Attraverso l'hub"
   },
   "sessions": {
     "title": "Sessioni",

@@ -305,7 +305,11 @@
     "module_not_found": "The hub does not know this instance",
     "csr_mismatch": "The request of this node does not carry its own name. Save again",
     "hub_on_leader": "leader node {node}",
-    "hub_on_worker": "worker node {node}"
+    "hub_on_worker": "worker node {node}",
+    "network_title": "Address and network",
+    "security_title": "Connection security",
+    "reach_node_title": "On this node",
+    "reach_hub_title": "Through the hub"
   },
   "sessions": {
     "title": "Sessions",

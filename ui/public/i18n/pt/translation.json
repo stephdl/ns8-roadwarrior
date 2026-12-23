@@ -305,7 +305,11 @@
     "module_not_found": "O hub não conhece esta instância",
     "csr_mismatch": "O pedido deste nó não tem o seu próprio nome. Guarde novamente",
     "hub_on_leader": "nó líder {node}",
-    "hub_on_worker": "nó worker {node}"
+    "hub_on_worker": "nó worker {node}",
+    "network_title": "Endereço e rede",
+    "security_title": "Segurança da ligação",
+    "reach_node_title": "Neste nó",
+    "reach_hub_title": "Através do hub"
   },
   "sessions": {
     "title": "Sessões",
