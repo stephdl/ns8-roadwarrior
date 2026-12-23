@@ -581,10 +581,30 @@ api-cli run module/roadwarrior1/get-login-history --data '{"name": "john"}'
 api-cli run module/roadwarrior1/get-login-history --data '{}'
 ```
 
+Three optional fields narrow and protect the result:
+
+- `from`: first second of the period, in seconds since 1970. An event at this time is returned.
+- `to`: end of the period, in seconds since 1970. An event at this time is not returned.
+- `public_key`: base64 SPKI RSA-OAEP key. The output is then only `sealed`, with `encoding` set
+  to `gzip`: the history is gzipped, then encrypted. No name or address is readable in it.
+
+```sh
+api-cli run module/roadwarrior1/get-login-history --data '{"name": "john", "from": 1767225600, "to": 1769904000}'
+```
+
 It returns the logins, the logouts and the refused attempts, newest first. A logout holds the
 session duration and the traffic. A refusal holds a reason: `wrong_password`, `wrong_code`,
 `challenge_expired`, `code_reused`, `account_disabled`, `account_expired`, `totp_not_enrolled`,
 `certificate_mismatch` or `error`.
+
+These errors end the action: `invalid_period` when `from` is not below `to`, `invalid_public_key`
+for a key that is not an RSA key of 2048 bits or more, `server_not_running` with a key while the
+server is stopped, and `history_too_large` when the sealed result is above 7.5 MB of gzip. Nothing
+is cut silently: choose a shorter period. A failed read of the history also fails the action.
+Without a key, a stopped server gives an empty list.
+
+Without `public_key`, the plain history stays in Redis for hours, so use it only to troubleshoot
+as root.
 
 The history keeps one year of events. A busy instance keeps less: when the file passes 32 MB, only
 the last 100000 events stay.

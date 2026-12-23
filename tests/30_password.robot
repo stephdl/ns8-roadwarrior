@@ -101,6 +101,33 @@ Check if the login history records the attempts
     Should Contain    ${output}    "event": "login"
     Should Contain    ${output}    "reason": "wrong_password"
 
+Check if the login history is limited to a period
+    ${events} =    Login events of    rwci
+    ${newest} =    Evaluate    max([e["time"] for e in $events])
+    ${after} =    Evaluate    $newest + 1
+    # An event at from is kept
+    ${output} =    Run module action    get-login-history    {"name": "rwci", "from": ${newest}, "to": ${after}}
+    ${kept} =    Evaluate    [e["time"] for e in json.loads($output)["events"]]    modules=json
+    Should Not Be Empty    ${kept}    the newest event of rwci is not returned with from at its time
+    Should Be Equal    ${kept}[0]    ${newest}
+    # An event at to is dropped
+    ${output} =    Run module action    get-login-history    {"name": "rwci", "from": 0, "to": ${newest}}
+    # No $newest in the comprehension: before Python 3.12 Robot cannot see a variable there
+    ${dropped} =    Evaluate    [e["time"] for e in json.loads($output)["events"]].count($newest)    modules=json
+    Should Be Equal As Integers    ${dropped}    0    an event at to is returned
+
+Check if the login history is encrypted for a public key
+    # The node makes the key, so the test needs no key file
+    ${key} =    Execute Command    openssl genrsa 2048 2>/dev/null | openssl rsa -pubout -outform DER 2>/dev/null | base64 -w0
+    Should Not Be Empty    ${key}
+    ${output} =    Run module action    get-login-history    {"name": "rwci", "public_key": "${key}"}
+    ${fields} =    Evaluate    sorted(json.loads($output))    modules=json
+    Should Be Equal    ${fields}[0]    sealed
+    Length Should Be    ${fields}    1
+    ${encoding} =    Evaluate    json.loads($output)["sealed"]["encoding"]    modules=json
+    Should Be Equal    ${encoding}    gzip
+    Should Not Contain    ${output}    rwci
+
 *** Keywords ***
 Remove the end date of rwci
     Remove kept client

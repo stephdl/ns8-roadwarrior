@@ -7,6 +7,7 @@
 
 import base64
 import fcntl
+import gzip
 import ipaddress
 import json
 import os
@@ -1259,25 +1260,43 @@ def load_public_key(public_key):
     return key
 
 
-def seal(payload, public_key):
+# Gzip bytes a sealed result may hold: 7.5 MB gives 10 MB of base64, a size Redis holds safely
+SEAL_MAX_GZIP = 7_500_000
+
+
+class SealTooLarge(Exception):
+    pass
+
+
+def seal(payload, public_key, compress=False):
     """Encrypt payload for the browser that sent public_key (base64 SPKI, RSA-OAEP SHA-256).
 
     The core keeps task output in Redis for hours: only ciphertext must land there.
     Without public_key, the payload is returned as is: a troubleshooting path for root with api-cli,
     documented in the README because the plain output then stays in Redis.
+    With compress, the JSON is gzipped before it is encrypted, and SealTooLarge is raised
+    when the gzip is above SEAL_MAX_GZIP. The browser needs the encoding to open it.
     """
     if not public_key:
         return payload
     key = load_public_key(public_key)
+    plain = json.dumps(payload).encode()
+    if compress:
+        plain = gzip.compress(plain, compresslevel=6)
+        if len(plain) > SEAL_MAX_GZIP:
+            raise SealTooLarge()
     aes_key = AESGCM.generate_key(bit_length=256)
     iv = os.urandom(12)
-    data = AESGCM(aes_key).encrypt(iv, json.dumps(payload).encode(), None)
+    data = AESGCM(aes_key).encrypt(iv, plain, None)
     wrapped = key.encrypt(aes_key, padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
-    return {"sealed": {
+    sealed = {
         "key": base64.b64encode(wrapped).decode(),
         "iv": base64.b64encode(iv).decode(),
         "data": base64.b64encode(data).decode(),
-    }}
+    }
+    if compress:
+        sealed["encoding"] = "gzip"
+    return {"sealed": sealed}
 
 
 def udp_port_in_use(port):
