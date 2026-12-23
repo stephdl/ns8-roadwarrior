@@ -75,6 +75,8 @@ Update roadwarrior to the image under test
         Should Be Equal    ${after}[${key}]    ${config}[${key}]    ${key} changed during the update
     END
     Should Be Equal    ${after}[full_tunnel]    ${FALSE}
+    Should Be Empty    ${after}[lan_networks]
+    Should Be Equal    ${after}[lan_state]    off
     ${ca_after} =    Fingerprint    ca.crt
     Should Be Equal    ${ca_after}    ${ca}    the update must keep the CA
     ${output} =    Execute Command    runagent -m ${module_id} systemctl --user is-active openvpn-hub openvpn-hub-server openvpn-hub-dns openvpn-s2s openvpn-spoke
@@ -85,6 +87,29 @@ Update roadwarrior to the image under test
     Should Be Equal    ${pushed_after}    ${pushed}    the update changed the routes or the DNS of the clients
     # 30_password changes the login mode, which needs no account left
     [Teardown]    Remove the update account
+
+Check if invalid LAN networks are refused
+    # The stable release of the update scenario ignores the field: run once the image under test is in place
+    ${cluster_net} =    Execute Command    redis-cli get cluster/network
+    Should Not Be Empty    ${cluster_net}
+    FOR    ${network}    ${expected}    IN
+    ...    rwci-junk    invalid_lan_network
+    ...    192.168.1.5/24    invalid_lan_network
+    ...    fd00:1::/64    invalid_lan_network
+    ...    8.8.8.0/24    lan_network_not_private
+    ...    169.254.0.0/16    lan_network_not_private
+    ...    10.66.0.128/25    lan_network_overlap
+    ...    10.66.1.0/24    lan_network_overlap
+    ...    ${cluster_net}    lan_network_overlap
+        ${config} =    Configuration    certificate    lan_networks=["192.168.77.0/24", "${network}"]
+        ${error} =    LAN validation error of    ${config}
+        Should Be Equal    ${error}[error]    ${expected}    ${network}
+        Should Be Equal    ${error}[value]    ${network}    the error must name the bad entry
+    END
+    ${networks} =    Evaluate    json.dumps(["192.168.%d.0/24" % i for i in range(100, 121)])    modules=json
+    ${config} =    Configuration    certificate    lan_networks=${networks}
+    ${error} =    LAN validation error of    ${config}
+    Should Be Equal    ${error}[error]    too_many_lan_networks
 
 Check if the hub gives the URL of cluster-admin through the VPN
     # The single node of the test is the leader
@@ -116,6 +141,16 @@ Check if the SSH port of the node is found
     Should Contain    ${output}    "ssh_ports": ["22/tcp"]
 
 *** Keywords ***
+LAN validation error of
+    [Documentation]    The first error of a refused configure-module, checked to be on the lan_networks field
+    [Arguments]    ${config}
+    ${output}  ${rc} =    Execute Command    api-cli run module/${module_id}/configure-module --data '${config}'
+    ...    return_rc=True
+    Should Not Be Equal As Integers    ${rc}  0    configure-module should fail
+    ${errors} =    Evaluate    json.loads($output)    modules=json
+    Should Be Equal    ${errors}[0][field]    lan_networks
+    RETURN    ${errors}[0]
+
 Remove the update account
     Remove kept client
     IF    '${SCENARIO}' == 'update'

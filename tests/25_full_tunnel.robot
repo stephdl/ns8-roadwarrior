@@ -279,23 +279,10 @@ Check if turning the full tunnel off closes the exit
     Run module action    remove-account    {"name": "exit2"}
 
 *** Keywords ***
-Address is refused
-    [Arguments]    ${address}    ${port}
-    ${before} =    Exit counter    exit_blocked
-    ${output} =    In client    nc -z -w 3 ${address} ${port} && echo PORT_OPEN || echo PORT_CLOSED
-    Should Contain    ${output}    PORT_CLOSED    ${address}:${port} must be refused
-    ${after} =    Exit counter    exit_blocked
-    Should Be True    ${after} > ${before}    ${address} did not hit the exit_blocked counter
-
 User server started once since
     [Arguments]    ${since}
     ${count} =    Starts of the user server since    ${since}
     Should Be Equal As Integers    ${count}    1
-
-Traefik logged a VPN address
-    [Arguments]    ${marker}
-    ${output} =    Execute Command    journalctl --since -2min -o cat | grep -F '/${marker}'
-    Should Match Regexp    ${output}    (?m)^10\\.66\\.0\\.[0-9]+\\s
 
 Hosts-changed handler completed since
     [Arguments]    ${since}
@@ -329,9 +316,6 @@ Options of the hook for
     # Proves the hook wrote the options: an empty output would pass any Should Not Contain
     Should Contain    ${output}    push "redirect-gateway def1 ipv6"
     RETURN    ${output}
-
-Restore the real nft
-    Execute Command    runagent -m ${module_id} podman exec openvpn-server sh -c 'nft=$(command -v nft) && if [ -e $nft.real ]; then mv -f $nft.real $nft; fi'
 
 Clean up the full tunnel test
     Remove kept client
