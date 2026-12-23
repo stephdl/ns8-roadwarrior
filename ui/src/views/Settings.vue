@@ -400,7 +400,11 @@
                 v-if="lanNetworksChanged"
                 kind="info"
                 :title="$t('settings.lan_change_title')"
-                :description="$t('settings.lan_change_description')"
+                :description="
+                  savedLanNetworks.length
+                    ? $t('settings.lan_change_description')
+                    : $t('settings.lan_opened_description')
+                "
                 :showCloseButton="false"
                 class="maxwidth"
               />
