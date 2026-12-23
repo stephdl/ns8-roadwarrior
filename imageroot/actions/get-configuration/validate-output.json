@@ -16,6 +16,9 @@
             "expose_ssh": false,
             "full_tunnel": false,
             "exit_state": "off",
+            "lan_networks": ["192.168.1.0/24"],
+            "lan_state": "open",
+            "lan_blocked_by": [],
             "ssh_ports": ["22/tcp"],
             "user_domains": [
                 "example.org"
@@ -45,6 +48,9 @@
         "expose_ssh",
         "full_tunnel",
         "exit_state",
+        "lan_networks",
+        "lan_state",
+        "lan_blocked_by",
         "ssh_ports",
         "user_domains",
         "samba_available",
@@ -96,7 +102,31 @@
                 "closed",
                 "unknown"
             ],
-            "description": "Internet exit of the hub: off when full_tunnel is off or on a node of a hub, closed when its rules could not load, unknown when the server is stopped or its rules are not loaded yet"
+            "description": "Internet exit of the hub, as its rules are loaded: off when full_tunnel is off and no rule accepts the Internet, or on a node of a hub. open when the rules accept the Internet, even with full_tunnel off after a failed reload. closed when its rules could not load. unknown when the server is stopped or its rules are not loaded yet"
+        },
+        "lan_networks": {
+            "type": "array",
+            "description": "Networks behind the hub node the users reach",
+            "items": {
+                "type": "string"
+            }
+        },
+        "lan_state": {
+            "type": "string",
+            "enum": [
+                "off",
+                "open",
+                "closed",
+                "unknown"
+            ],
+            "description": "Access to the LAN, as the rules are loaded: off when the list is empty and no rule accepts a network, or on a node of a hub. open when the rules accept the listed networks, or still accept a network after a failed reload with an empty list. closed when its rules could not load or a node in lan_blocked_by did not publish its addresses. unknown when the server is stopped or its rules are not loaded yet"
+        },
+        "lan_blocked_by": {
+            "type": "array",
+            "description": "Module ids of the nodes of this hub that did not publish their addresses: they keep the LAN closed",
+            "items": {
+                "type": "string"
+            }
         },
         "ssh_ports": {
             "type": "array",

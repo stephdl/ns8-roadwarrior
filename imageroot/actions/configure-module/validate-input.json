@@ -14,6 +14,7 @@
             "expose_samba": true,
             "expose_ssh": false,
             "full_tunnel": false,
+            "lan_networks": ["192.168.1.0/24"],
             "mode": "hub"
         },
         {
@@ -69,6 +70,13 @@
         "full_tunnel": {
             "type": "boolean",
             "description": "Send all the traffic of the users through the hub, which reaches the Internet from its node. Omitted: the saved value stays."
+        },
+        "lan_networks": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Private IPv4 networks behind the hub node the users reach, like 192.168.1.0/24, or single addresses. Omitted: the saved list stays. Empty: none."
         },
         "mode": {
             "type": "string",

@@ -31,6 +31,11 @@ When your administrator turns this on or off:
 With all your traffic in the VPN, these were not tested: Windows, macOS, phones and tablets.
 NetworkManager was not tested on a real desktop. Tell your administrator if a site or a company app does not open.
 
+Your administrator can also open some networks of the company, like a printer or a NAS. If
+your home network uses the same addresses as one of them, you reach only one of the two. When
+your administrator changes these networks on Linux with NetworkManager, turn the VPN off and on.
+Else your traffic may later leave outside the VPN.
+
 The `.ovpn` file is your key. Keep it private, do not send it by email to anyone. If you lose the
 computer that holds it, tell your administrator: they will block it and give you a new one.
 
@@ -211,6 +216,7 @@ not use the VPN DNS. Then:
 | Connected, but no Internet | On Linux, if only the company traffic goes through the VPN, set the option of NetworkManager above |
 | Connected, but the traffic leaves outside the VPN | On Linux, if all your traffic goes through the VPN, remove the option of NetworkManager above |
 | After a change of the setting, the web works but the company apps do not open | Your traffic leaves outside the VPN. Turn the VPN off and on |
+| A company printer or NAS does not answer | Your home network may use the same addresses. Tell your administrator |
 | After an outage, nothing works | Turn the VPN off and on. With all the traffic in the VPN, download your profile again |
 | `Linux can't add IPv6 to interface tun0` | IPv6 is turned off on your system: add the option of the openvpn command above |
 | Connected, but the app does not open | Follow the checks above |

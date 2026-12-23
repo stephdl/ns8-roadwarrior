@@ -14,4 +14,4 @@ if om.SERVER_UNIT in changed or om.mode() == "spoke" or not om.server_running():
     open("ovpn/restart-needed", "w").close()
 else:
     # The resolver and the link restart alone: the users stay connected
-    om.apply_runtime(changed)
+    om.apply_runtime(changed, strict=True)

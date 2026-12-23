@@ -10,6 +10,7 @@
 # /run/ovpn/disabled.json lists the disabled accounts, written by the module.
 # It also pushes the routes and the domains of /run/ovpn/push.json, read again at each session.
 
+import ipaddress
 import json
 import os
 import subprocess
@@ -20,11 +21,39 @@ from ovpn_common import is_disabled
 PUSH_JSON = "/run/ovpn/push.json"
 # Same private address for every client: nothing is ever routed to it, it only holds the IPv6 routes
 IPV6_SINK = "fdc8:5e1b:7d30::2/64 fdc8:5e1b:7d30::1"
+PRIVATE = [ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 
 
-def push_lines(push, platform=None):
+def contains(network, address):
+    try:
+        return ipaddress.ip_address(address) in network
+    except ValueError:
+        return False
+
+
+def lan_routes(push, trusted_ip, name=""):
+    """LAN routes for this session, without those that would take the route to the server into the tunnel."""
+    full_tunnel = push.get("full_tunnel") is True
+    office = any(contains(net, trusted_ip) for net in PRIVATE)
+    routes = []
+    for cidr in push.get("lan_routes", []):
+        net = ipaddress.ip_network(cidr)
+        if contains(net, trusted_ip):
+            reason = f"it holds the address of the user, {trusted_ip}"
+        # With the full tunnel the client keeps a host route to its server: only the split tunnel needs this
+        elif office and not full_tunnel and any(contains(net, addr) for addr in push.get("hub_addresses", [])):
+            reason = f"the user comes from the private address {trusted_ip} and the server is in it"
+        else:
+            routes.append(f"{net.network_address} {net.netmask}")
+            continue
+        print(f"ovpn-connect: route {cidr} not pushed to {name!r}: {reason}", file=sys.stderr, flush=True)
+    return routes
+
+
+def push_lines(push, platform=None, trusted_ip="", name=""):
     # The routes stay with the full tunnel: a DC address can overlap the home network of the user
     lines = [f'push "route {route.replace("/", " ")}"' for route in push.get("routes", [])]
+    lines += [f'push "route {route}"' for route in lan_routes(push, trusted_ip, name)]
     full_tunnel = push.get("full_tunnel") is True
     if full_tunnel:
         # The hub routes IPv4 only: IPv6 goes into the tunnel and the client drops it, or it would leave outside
@@ -63,7 +92,7 @@ try:
     if push.get("full_tunnel") is True and not platform:
         print(f"ovpn-connect: {name!r} sends no platform, no block-outside-dns pushed: a Windows client may leak DNS",
               file=sys.stderr, flush=True)
-    options = push_lines(push, platform)
+    options = push_lines(push, platform, os.environ.get("trusted_ip", ""), name)
     with open(sys.argv[1], "w") as f:
         f.write(options)
 except IndexError:

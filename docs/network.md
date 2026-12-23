@@ -108,12 +108,13 @@ flowchart LR
     pod -- "link" --> node2
     pod -. "no link" .-> node3
     tun1 -. "no forward" .-> lan
-    tun1 -. "no forward" .-> internet
+    pod -. "with lan_networks" .-> lan
+    pod -. "with full_tunnel" .-> internet
 ```
 
-The node does not forward packets from the tun zone. So a client reaches the services of the nodes that joined the hub, and nothing else, unless `full_tunnel` is on. The default route of the client stays on its own network: its Internet traffic does not enter the VPN, unless `full_tunnel` is on.
+The node does not forward packets from the tun zone. So a client reaches the services of the nodes that joined the hub, and nothing else, unless `full_tunnel` is on or `lan_networks` lists a network. The default route of the client stays on its own network: its Internet traffic does not enter the VPN, unless `full_tunnel` is on.
 
-Reaching the LAN through the VPN needs a firewalld policy with forward and masquerade. A rootless module cannot create it. The Internet is reached only with `full_tunnel` on: the hub pod then masquerades the users behind the address of the hub node, without firewalld.
+The zone of the node never forwards, and a rootless module cannot add a firewalld policy. So the Internet and the LAN are reached from the hub pod: it masquerades the users behind the address of the hub node, without firewalld. The Internet needs `full_tunnel` on, the LAN a network in `lan_networks`.
 
 The exit refuses the addresses of the hub node, read at each start, each save and each event: an address added later is refused only from then on, and a save of the settings applies it at once. The gateway and the neighbours of the node are refused only when they are on a private network.
 
@@ -149,7 +150,44 @@ With `full_tunnel` off, the pushed lines are the same as before this option exis
 - `closed`: the hub could not load the exit rules. The users reach the nodes, not the Internet.
 - `unknown`: the server is stopped, or its rules are not loaded yet.
 
-It reads `ovpn-firewall status` in the user server, which changes no rule.
+It reads `ovpn-firewall status` in the user server, which changes no rule. It prints one JSON line, like `{"exit": "open", "lan": "closed"}`. `exit` is `open` when the rule with the `exit_accepted` counter is loaded, `lan` when the rule with `lan_accepted` is. Both are `unknown` when the rules cannot be read.
+
+### Networks behind the hub
+
+The forward chain of the hub pod accepts the link traffic first, as before. Then it jumps to the `exit` chain, in this order:
+
+1. replies to the users: drop from `node_addrs` and from the cluster VPN, accept from a listed network, and with `full_tunnel` on from any address outside the private and special ranges. A device of a removed network that keeps sending is dropped at the reload, its conntrack entry does not keep it open
+2. addresses in `node_addrs`: reject
+3. the cluster VPN: reject
+4. from the VPN network to a network of `lan_networks`, not toward the tunnels: accept, counter `lan_accepted`. Only with a list
+5. private and special ranges: reject
+6. the rest, the Internet: accept, counter `exit_accepted`. Only with `full_tunnel` on
+
+The policy drops what is left. So with the LAN only, the Internet is dropped. The `exit` and `exit_nat` chains load when `full_tunnel` is on or the list is not empty, in one transaction. If it fails, `exit` is flushed: the LAN and the Internet close, the nodes stay open through the link. If the base rules fail, `exit` is flushed too. The nodes then keep the forward rules loaded before, and `configure-module` fails with an error in the log. Events and `add-spoke` only log it. A reload can also fail before any rule changes: `podman exec` fails, `s2s.env` is missing, or the flush fails. The old rules may then still be loaded, so a removed network may still be open. The error says it, with the loaded state when the hub can read it. `lan_state` and `exit_state` read the loaded rules: with an empty list, or with `full_tunnel` off, they are `open` while the old rules still accept the LAN or the Internet. Save again.
+
+`node_addrs` holds the addresses of the hub node, plus the addresses of each node of the hub and of each shared Samba DC that are inside a listed network. A public address of a node stays reachable through the Internet exit, as before.
+
+The paths in the pod:
+
+| Target | Route in the pod | Result |
+| --- | --- | --- |
+| A device of the main LAN | connected route on the pod interface | accepted, masqueraded, pasta opens the connection from the node |
+| A device behind a second card | default route of the pod | accepted, the node picks the card, the device sees the node address on that card |
+| A DC of a node, in a listed LAN | its /32 on the link beats the LAN route | accepted by the link rule, the DC sees the VPN address |
+| The same DC, link down | the LAN route | rejected, it is in `node_addrs` |
+| SSH or 9100 of a node, through its LAN address | the LAN route | rejected, it is in `node_addrs` |
+
+The `client-connect` hook pushes one route per listed network, with `full_tunnel` on or off. It skips a network that holds `trusted_ip`, the address the user connects from. When `trusted_ip` is private and `full_tunnel` is off, it also skips a network that holds an address of `hub_addresses` in `push.json`: the main address of the node, and the host if it is an address. Else the route to the server would enter the tunnel and the VPN would stop. With `full_tunnel` on, the client keeps a host route to its server. The hook logs each skipped route with the account name.
+
+The list is not in `server.env`: a change rewrites `push.json` and `firewall.env`, then reloads the rules, with no restart. A removed network is closed before the action ends. A new route comes at the next connection. The routes are pushed even while the LAN is closed: a change of the pushed options makes NetworkManager drop its routes at the next reconnect.
+
+`get-configuration` returns `lan_state`, `off`, `open`, `closed` or `unknown`, and `lan_blocked_by`. `exit_state` stays for the Internet only: it is `off` when only the LAN is on.
+
+#### Addresses of the nodes
+
+Each instance publishes `OVPN_NODE_ADDRS` in its environment: all the IPv4 addresses of its machine. A hub does it too: it may have been a node of another hub, which keeps it in its list until `remove-spoke`. If they cannot be read, the last value stays. The core copies the environment to Redis only when an action ends, so the instance also writes the key in the leader Redis at once, then publishes `spoke-changed`. It does nothing when the value did not change and the last try went out. The connection to the leader gives up after 2 seconds, with no retry: a unit starts even when the leader is off. A failed try leaves `node-addrs-pending` in the state directory, and the next start, save or event sends the value again. An instance publishes at the start of its units, at each save, at `request-spoke-certificate`, after a restore, a clone or a move, at the update, and when a hub publishes `hub-changed`. So a save of the hub refreshes all its nodes.
+
+While a node of the hub has published nothing, the hub keeps the whole LAN closed and names it in `lan_blocked_by`. The Internet exit and the nodes stay open. A node whose instance left the cluster does not count. During a move, the original and the copy share the uuid: the hub refuses the addresses of both. An address added later to a node is open until its next refresh.
 
 ### Reconnect after an outage
 
@@ -315,11 +353,11 @@ The resolver of the hub answers each app name with the address of the spoke of t
 
 The names come from the real routes of each Traefik, read with `list-routes`. The hosts set of Traefik keeps the name of a route moved to another node, so it would send the users to a node without that route. When a name has a route on two nodes, the node of the hub wins: it is a wrong configuration or a clone in progress, so the hub does not warn about it.
 
-The hub resolves the names again on three events. `hosts-changed` comes from Traefik when its hosts set changes. `module-removed` ends a move, a clone or a restore with replace, which leave the hosts set unchanged: the routes of the removed module are left out, as Traefik may still list them for a moment. `spoke-changed` comes from a node of the hub when its settings are saved: the hub reads again in the environment of the node whether it shares its Samba DC, the only place this is set, and pushes or drops the route to the DC. `module-added` is useless here, the new module has no route yet.
+The hub resolves the names again on three events. `hosts-changed` comes from Traefik when its hosts set changes. `module-removed` ends a move, a clone or a restore with replace, which leave the hosts set unchanged: the routes of the removed module are left out, as Traefik may still list them for a moment. `spoke-changed` comes from a node of the hub when its settings are saved or its addresses change: the hub reads again in the environment of the node whether it shares its Samba DC, the only place this is set, and pushes or drops the route to the DC. It also reads the addresses of the node, see [Addresses of the nodes](#addresses-of-the-nodes). `module-added` is useless here, the new module has no route yet.
 
 ### Joining
 
-No instance has rights on another one, and nothing is stored in Redis: a node only publishes `spoke-changed`, and a hub `hub-changed`, on its own event channel. A grant like `roadwarrior@any` also matches the instance itself and replaces its `selfadm` role: restore and clone could no longer call `configure-module`. The admin, or the UI of the node, carries the request:
+No instance has rights on another one. A node writes only its own keys in Redis: its environment, and `spoke-changed` on its own event channel. A hub publishes `hub-changed` on its own channel. A grant like `roadwarrior@any` also matches the instance itself and replaces its `selfadm` role: restore and clone could no longer call `configure-module`. The admin, or the UI of the node, carries the request:
 
 1. `request-spoke-certificate` on the node makes its key, once, and returns a certificate request. The key never leaves the node.
 2. `add-spoke` on the hub signs it with the CA of the link, which is apart from the CA of the users, and returns the address of the node.

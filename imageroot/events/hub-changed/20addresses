@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# A save of a hub reads the addresses of its nodes again: publish them if they changed, or if
+# the last try failed. Every instance does it, a former node of that hub included.
+
+import json
+import os
+import sys
+import ovpn_module as om
+
+event = json.load(sys.stdin)
+if event.get("module_uuid") == os.environ["MODULE_UUID"]:
+    sys.exit(0)
+om.publish_node_addresses()
