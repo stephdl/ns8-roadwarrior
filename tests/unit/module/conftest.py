@@ -36,9 +36,10 @@ def om(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
     def not_faked(*args, **kwargs):
-        raise AssertionError(f"command not faked by this test: {args}")
+        pytest.fail(f"command not faked by this test: {args}")
 
     monkeypatch.setattr(ovpn_module.subprocess, "run", not_faked)
+    monkeypatch.setattr(ovpn_module.subprocess, "Popen", not_faked)
     monkeypatch.setattr(socket, "getfqdn", lambda: "node1.example.org")
     yield ovpn_module
     # A real action frees the lock when its process ends
