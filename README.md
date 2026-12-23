@@ -79,6 +79,13 @@ download its profile and give it to the user with the [user guide](docs/user-gui
 
 ## Testing
 
+The unit tests in [tests/unit/](tests/unit/) check the logic of the module in a few seconds. They
+need only podman, and the CI runs them before each image build:
+
+```sh
+tests/unit/run.sh
+```
+
 The Robot Framework tests in [tests/](tests/) install the module, then connect real OpenVPN
 clients from the node: certificate mode, password mode with an authenticator, backup and restore.
 A UI suite takes screenshots. The last suite removes the module.
