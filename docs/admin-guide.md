@@ -181,7 +181,8 @@ a NAS. It works with `full_tunnel` on or off, and on a second network card of th
 - The devices see the address of the hub node, not the VPN address of the user. They cannot tell
   the users apart.
 - The hub node and every node of this hub stay closed through the LAN, on every port. The users
-  still reach them through the VPN, as before.
+  still reach them through the VPN, as before. An address added to a node later is refused only
+  after the VPN unit of that node restarts, or after the node or the hub is saved.
 - A cluster node that is not a node of this hub is reached like any computer of the LAN, SSH
   included. Make it a node of this hub, or leave its network out of the list.
 - The router of a listed network is reachable too, with its admin page.
