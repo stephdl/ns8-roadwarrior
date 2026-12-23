@@ -342,14 +342,15 @@
                 $t("settings.enabled")
               }}</template>
             </NsToggle>
-            <p class="bx--form__helper-text">
-              {{ $t("accounts.allow_internet_helper") }}
-            </p>
             <p
               v-if="hubSettingsRead && !fullTunnel"
               class="bx--form__helper-text"
             >
               {{ $t("accounts.internet_off_on_hub") }}
+              {{ $t("accounts.right_given_when_on") }}
+            </p>
+            <p v-else class="bx--form__helper-text">
+              {{ $t("accounts.allow_internet_helper") }}
             </p>
             <NsToggle
               value="newAllowLan"
@@ -365,14 +366,15 @@
                 $t("settings.enabled")
               }}</template>
             </NsToggle>
-            <p class="bx--form__helper-text">
-              {{ $t("accounts.allow_lan_helper") }}
-            </p>
             <p
               v-if="hubSettingsRead && !lanAccess"
               class="bx--form__helper-text"
             >
               {{ $t("accounts.lan_off_on_hub") }}
+              {{ $t("accounts.right_given_when_on") }}
+            </p>
+            <p v-else class="bx--form__helper-text">
+              {{ $t("accounts.allow_lan_helper") }}
             </p>
           </div>
           <NsInlineNotification
@@ -571,14 +573,15 @@
             <template slot="text-left">{{ $t("settings.disabled") }}</template>
             <template slot="text-right">{{ $t("settings.enabled") }}</template>
           </NsToggle>
-          <p class="bx--form__helper-text">
-            {{ $t("accounts.allow_internet_helper") }}
-          </p>
           <p
             v-if="hubSettingsRead && !fullTunnel"
             class="bx--form__helper-text"
           >
             {{ $t("accounts.internet_off_on_hub") }}
+            {{ $t(rightWhenOn(savedRights.allow_internet)) }}
+          </p>
+          <p v-else class="bx--form__helper-text">
+            {{ $t("accounts.allow_internet_helper") }}
           </p>
           <NsToggle
             value="rightsAllowLan"
@@ -590,11 +593,12 @@
             <template slot="text-left">{{ $t("settings.disabled") }}</template>
             <template slot="text-right">{{ $t("settings.enabled") }}</template>
           </NsToggle>
-          <p class="bx--form__helper-text">
-            {{ $t("accounts.allow_lan_helper") }}
-          </p>
           <p v-if="hubSettingsRead && !lanAccess" class="bx--form__helper-text">
             {{ $t("accounts.lan_off_on_hub") }}
+            {{ $t(rightWhenOn(savedRights.allow_lan)) }}
+          </p>
+          <p v-else class="bx--form__helper-text">
+            {{ $t("accounts.allow_lan_helper") }}
           </p>
           <NsInlineNotification
             v-if="error.setAccountRights"
@@ -778,6 +782,7 @@ export default {
         page: "accounts",
       },
       urlCheckInterval: null,
+      listAgainTimer: null,
       Download20,
       Password20,
       Logout20,
@@ -933,6 +938,13 @@ export default {
     rightsSavable() {
       return this.rightsChanged || this.rightsFailed;
     },
+    // The freshest saved rights of the account in the modal
+    savedRights() {
+      return (
+        this.accounts.find((account) => account.name === this.currentAccount) ||
+        this.rightsInitial
+      );
+    },
     rightsChanged() {
       return (
         this.rightsAllowInternet !== this.rightsInitial.allow_internet ||
@@ -986,6 +998,9 @@ export default {
   beforeRouteLeave(to, from, next) {
     clearInterval(this.urlCheckInterval);
     next();
+  },
+  beforeDestroy() {
+    clearTimeout(this.listAgainTimer);
   },
   methods: {
     getConfiguration() {
@@ -1119,6 +1134,17 @@ export default {
           this.loading.addAccount = false;
         },
       });
+    },
+    // The server drops a killed session within 5 s: the list read at once still shows it
+    listAccountsTwice() {
+      this.listAccounts();
+      clearTimeout(this.listAgainTimer);
+      this.listAgainTimer = setTimeout(() => this.listAccounts(), 6000);
+    },
+    rightWhenOn(saved) {
+      return saved
+        ? "accounts.right_given_when_on"
+        : "accounts.right_removed_when_on";
     },
     lastSecond,
     formatTimestamp(seconds) {
@@ -1441,7 +1467,7 @@ export default {
         completed: () => {
           this.loading.setAccountExpiry = false;
           this.isShownExpiryModal = false;
-          this.listAccounts();
+          this.listAccountsTwice();
         },
         validationFailed: (errors) => {
           this.loading.setAccountExpiry = false;
@@ -1483,9 +1509,7 @@ export default {
       this.loading.setAccountRights = true;
       this.error.setAccountRights = "";
       // A disabled toggle keeps the saved right of the last list read, not the off it shows
-      const saved =
-        this.accounts.find((account) => account.name === this.currentAccount) ||
-        this.rightsInitial;
+      const saved = this.savedRights;
       const failed = (message) => {
         this.error.setAccountRights = message;
         this.loading.setAccountRights = false;
@@ -1505,7 +1529,7 @@ export default {
         completed: () => {
           this.loading.setAccountRights = false;
           this.isShownRightsModal = false;
-          this.listAccounts();
+          this.listAccountsTwice();
         },
         // The modal has no name field: show every field error in the notification
         validationFailed: (errors) => {
@@ -1560,7 +1584,8 @@ export default {
           { name: row.name }
         ),
         isNotificationHidden: false,
-        completed: () => this.listAccounts(),
+        completed: () =>
+          row.disabled ? this.listAccounts() : this.listAccountsTwice(),
         validationFailed: (errors) => {
           this.actionFailed(action)(this.$t("accounts." + errors[0].error));
           this.listAccounts();
