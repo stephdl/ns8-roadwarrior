@@ -23,6 +23,7 @@
       <cv-column>
         <cv-form
           @submit.prevent="configureModule"
+          @mousedown.capture="markPointerPress"
           @focusin="keepFocusClear"
           :class="['settings-form', { 'save-failed': error.configureModule }]"
         >
@@ -760,6 +761,8 @@ export default {
     },
   },
   created() {
+    // Not in data: nothing shows it
+    this.pointerPress = false;
     this.getConfiguration();
   },
   beforeRouteEnter(to, from, next) {
@@ -815,11 +818,19 @@ export default {
         config.lan_access === undefined ? list.length > 0 : config.lan_access;
       return on ? list : [];
     },
-    // The browser takes a field under the bar as visible and does not scroll to it
+    // The focus of a press comes in the same task as its mouse down. A touch tap sends the mouse down after the release
+    markPointerPress() {
+      this.pointerPress = true;
+      setTimeout(() => {
+        this.pointerPress = false;
+      }, 0);
+    },
+    // The browser takes a field under the bar as visible and does not scroll to it.
+    // A press must not scroll: the page would move before the release and the click would be lost
     keepFocusClear(event) {
       const field = event.target;
       const bar = this.$refs.saveBar;
-      if (!bar || bar.contains(field) || !field.matches(":focus-visible")) {
+      if (this.pointerPress || !bar || bar.contains(field)) {
         return;
       }
       if (
@@ -827,7 +838,7 @@ export default {
       ) {
         return;
       }
-      // Honours scroll-margin-bottom, and does nothing for a mouse click on a button
+      // Unlike the focus itself, this honours scroll-margin-bottom
       field.scrollIntoView({ block: "nearest" });
       // A field taller than the free space keeps its top in view
       if (field.getBoundingClientRect().top < 0) {
