@@ -14,6 +14,7 @@
             "expose_samba": true,
             "expose_ssh": false,
             "full_tunnel": false,
+            "lan_access": true,
             "lan_networks": ["192.168.1.0/24"],
             "mode": "hub"
         },
@@ -71,12 +72,16 @@
             "type": "boolean",
             "description": "Send all the traffic of the users through the hub, which reaches the Internet from its node. Omitted: the saved value stays."
         },
+        "lan_access": {
+            "type": "boolean",
+            "description": "Open the networks of lan_networks to the users. false keeps the list and closes the access. true with an empty list, or with none saved, fails with lan_networks_required. Omitted: the saved value stays, so a call without it never opens an access that was turned off."
+        },
         "lan_networks": {
             "type": "array",
             "items": {
                 "type": "string"
             },
-            "description": "Private IPv4 networks behind the hub node the users reach, like 192.168.1.0/24, or single addresses. Omitted: the saved list stays. Empty: none."
+            "description": "Private IPv4 networks behind the hub node the users reach, like 192.168.1.0/24, or single addresses. Kept while lan_access is false. Omitted: the saved list stays. Empty: none."
         },
         "mode": {
             "type": "string",

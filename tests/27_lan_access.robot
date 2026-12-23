@@ -50,10 +50,16 @@ Check if an empty list keeps the LAN closed
     [Teardown]    Remove the client of the case
 
 Check if a listed network opens without the full tunnel
+    # The state of a hub updated with a list: no call has sent lan_access yet
+    ${access} =    Module environment    OVPN_LAN_ACCESS
+    Should Be Empty    ${access}    an earlier suite saved lan_access: this case no longer covers the update
     Save LAN settings    ["${LAN}"]    false
     ${config} =    Wait Until Keyword Succeeds    30s    2s    LAN state is    open
     Should Be Equal    ${config}[lan_networks]    ${{ [$LAN] }}
     Should Be Equal    ${config}[exit_state]    off
+    # The save did not send lan_access: a call that does not know the field opens the list
+    Should Be True    ${config}[lan_access]
+    Networks of the node are offered    ${config}[node_networks]
     Connect kept client    lan1
     ${pushed} =    Pushed options
     Should Contain    ${pushed}    ${LAN_ROUTE}
@@ -196,6 +202,36 @@ Check if a change of the list keeps the users connected
     Device answers    ${OTHER_DEVICE}    rwci-lan142    ${OTHER_NODE_IP}
     [Teardown]    Remove kept client and the UDP stream
 
+Check if the access turns off and on again with the list kept
+    Save LAN settings    ["${LAN}"]    false
+    Wait Until Keyword Succeeds    30s    2s    LAN state is    open
+    Connect kept client    lan1
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    Save LAN settings    ${NONE}    false    lan_access=false
+    ${config} =    LAN state is    off
+    Should Not Be True    ${config}[lan_access]
+    Should Be Equal    ${config}[lan_networks]    ${{ [$LAN] }}
+    # The client keeps the route it got: the hub closes it at once
+    LAN address is closed    ${DEVICE}    ${DEVICE_PORT}
+    Client stayed connected
+    LAN route is not pushed to a new session
+    # An old call sends the kept list back: it must not open what the admin closed
+    Save LAN settings    ["${LAN}"]    false
+    ${config} =    LAN state is    off
+    Should Not Be True    ${config}[lan_access]
+    LAN address is closed    ${DEVICE}    ${DEVICE_PORT}
+    LAN route is not pushed to a new session
+    Save LAN settings    ${NONE}    false    lan_access=true
+    ${config} =    Wait Until Keyword Succeeds    30s    2s    LAN state is    open
+    Should Be True    ${config}[lan_access]
+    Should Be Equal    ${config}[lan_networks]    ${{ [$LAN] }}
+    # The control of the checks above: the same hook pushes the route once the access is on
+    ${output} =    Hook output for    ${INTERNET}
+    Should Contain    ${output}    push "${LAN_ROUTE}"
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    Client stayed connected
+    [Teardown]    Open the LAN again and remove kept client
+
 Check if a removed network closes its open streams with the full tunnel on
     Save LAN settings    ["${LAN}"]    true
     Wait Until Keyword Succeeds    30s    2s    LAN state is    open
@@ -250,18 +286,19 @@ Check if a save fails when the rules cannot reload, and the state tells the load
     ${rc} =    Execute Command    runagent -m ${module_id} podman exec -i openvpn-server sh -c 'nft=$(command -v nft) && mv $nft $nft.real && cat > $nft && chmod 755 $nft && echo writes > $nft.refuse' < /root/fake-nft.sh
     ...    return_rc=True    return_stdout=False
     Should Be Equal As Integers    ${rc}    0
-    ${config} =    Configuration    certificate
+    ${config} =    Configuration    certificate    lan_networks=${NONE}    lan_access=false
     ${output}  ${rc} =    Execute Command    api-cli run module/${module_id}/configure-module --data '${config}'
     ...    return_rc=True
     Should Not Be Equal As Integers    ${rc}    0    the save must fail when the rules cannot reload
     ${config} =    LAN state is    open
-    Should Be Empty    ${config}[lan_networks]
+    Should Not Be True    ${config}[lan_access]
+    Should Be Equal    ${config}[lan_networks]    ${{ [$LAN] }}
     Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
     Restore the real nft
-    Save LAN settings    []    false
+    Save LAN settings    ${NONE}    false    lan_access=false
     LAN state is    off
     LAN address is closed    ${DEVICE}    ${DEVICE_PORT}
-    [Teardown]    Remove kept client and the fake nft
+    [Teardown]    Open the LAN again and remove the fake nft
 
 *** Keywords ***
 Create the test LANs
@@ -351,10 +388,14 @@ Nothing of the LAN test is left
     Should Not Contain    ${spokes}    ${MUTE_SPOKE}
     ${config} =    Run task    module/${module_id}/get-configuration    {}
     Should Be Empty    ${config}[lan_networks]
+    # The next suites send lists without lan_access: they open only if the access stayed on
+    ${access} =    Module environment    OVPN_LAN_ACCESS
+    Should Be True    $access in ("True", "")    the LAN test left the access off
 
 Save LAN settings
-    [Arguments]    ${networks}    ${full_tunnel}    ${expose_ssh}=false
-    ${config} =    Configuration    certificate    expose_ssh=${expose_ssh}    full_tunnel=${full_tunnel}    lan_networks=${networks}
+    [Documentation]    ${networks} is ${NONE} to leave the list out. ${lan_access} as in Configuration
+    [Arguments]    ${networks}    ${full_tunnel}    ${expose_ssh}=false    ${lan_access}=${EMPTY}
+    ${config} =    Configuration    certificate    expose_ssh=${expose_ssh}    full_tunnel=${full_tunnel}    lan_networks=${networks}    lan_access=${lan_access}
     Run module action    configure-module    ${config}
     Wait Until Keyword Succeeds    60s    3s    Server is running
 
@@ -516,3 +557,55 @@ Remove the client of the case
 Restore the LAN of the case
     [Timeout]    2 minutes
     Save LAN settings    ["${LAN}"]    false
+
+Open the LAN again and remove kept client
+    [Timeout]    2 minutes
+    # A call without lan_access keeps it off: the next cases would open nothing
+    Save LAN settings    ["${LAN}"]    false    lan_access=true
+    Remove kept client
+
+Open the LAN again and remove the fake nft
+    [Timeout]    2 minutes
+    # The real nft first: the save that turns the access on must load its rules
+    Restore the real nft
+    Save LAN settings    ["${LAN}"]    false    lan_access=true
+    Remove kept client and the fake nft
+
+Networks of the node are offered
+    [Documentation]    No network the save refuses, and the network of the main card when the save takes it
+    [Arguments]    ${networks}
+    ${cluster_net} =    Execute Command    redis-cli get cluster/network
+    Should Not Be Empty    ${cluster_net}
+    ${root_bridges} =    Subnets of the podman networks    ${EMPTY}
+    ${module_bridges} =    Subnets of the podman networks    runagent -m ${module_id}
+    ${bridges} =    Set Variable    ${root_bridges} ${module_bridges}
+    # IPv6 subnets of the bridges cannot overlap an IPv4 list
+    ${refused} =    Evaluate    [ipaddress.ip_network(n) for n in [$LAN, $OTHER_LAN, "10.66.0.0/23", $cluster_net] + $bridges.split() if ipaddress.ip_network(n).version == 4]    modules=ipaddress
+    # A comprehension cannot see the Robot variables: they come in as arguments of a lambda
+    ${overlaps} =    Evaluate    (lambda nets, refused: [n for n in nets if any(ipaddress.ip_network(n).overlaps(r) for r in refused)])($networks, $refused)    modules=ipaddress
+    Should Be Empty    ${overlaps}    the node offers ${overlaps}, which the save refuses
+    ${addresses} =    Execute Command    dev=$(ip -4 route show default | grep -o 'dev [^ ]*' | head -1 | cut -d' ' -f2) && ip -4 -o addr show dev "$dev" | awk '{print $4}'
+    # The main network holds the address of the node: the card may carry a private network of the provider too
+    ${main} =    Evaluate    (lambda ip, addresses: next((i.network for i in addresses if str(i.ip) == ip), None))($node_ip, [ipaddress.ip_interface(a) for a in $addresses.split()])    modules=ipaddress
+    Should Not Be Equal    ${main}    ${NONE}    no address ${node_ip} on the card of the default route: ${addresses}
+    ${expected} =    Evaluate    (lambda main, refused: main.prefixlen < 32 and any(main.subnet_of(ipaddress.ip_network(p)) for p in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")) and not any(main.overlaps(r) for r in refused))($main, $refused)    modules=ipaddress
+    IF    ${expected}
+        Should Contain    ${networks}    ${{ str($main) }}    the network of the main card is not offered
+    ELSE
+        Log    the main network ${main} is public or refused: nothing proves that the node network is offered    WARN
+    END
+
+Subnets of the podman networks
+    [Documentation]    Subnets of the podman networks of root, or of the module with ${prefix} set to its runagent
+    [Arguments]    ${prefix}
+    ${output}  ${rc} =    Execute Command    ${prefix} podman network ls -q | xargs -r ${prefix} podman network inspect --format '{{range .Subnets}}{{.Subnet}} {{end}}'
+    ...    return_rc=True
+    Should Be Equal As Integers    ${rc}    0    podman network inspect failed: ${output}
+    # The default podman network always exists: an empty result would hide a failed read
+    Should Match Regexp    ${output}    [0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+/[0-9]+    no IPv4 podman network found ${prefix}
+    RETURN    ${output}
+
+LAN route is not pushed to a new session
+    [Documentation]    The connect hook reads push.json again at each session: it shows what the next client gets
+    ${output} =    Hook output for    ${INTERNET}
+    Should Not Contain    ${output}    push "${LAN_ROUTE}"

@@ -16,9 +16,11 @@
             "expose_ssh": false,
             "full_tunnel": false,
             "exit_state": "off",
+            "lan_access": true,
             "lan_networks": ["192.168.1.0/24"],
             "lan_state": "open",
             "lan_blocked_by": [],
+            "node_networks": ["192.168.1.0/24"],
             "ssh_ports": ["22/tcp"],
             "user_domains": [
                 "example.org"
@@ -48,9 +50,11 @@
         "expose_ssh",
         "full_tunnel",
         "exit_state",
+        "lan_access",
         "lan_networks",
         "lan_state",
         "lan_blocked_by",
+        "node_networks",
         "ssh_ports",
         "user_domains",
         "samba_available",
@@ -104,9 +108,13 @@
             ],
             "description": "Internet exit of the hub, as its rules are loaded: off when full_tunnel is off and no rule accepts the Internet, or on a node of a hub. open when the rules accept the Internet, even with full_tunnel off after a failed reload. closed when its rules could not load. unknown when the server is stopped or its rules are not loaded yet"
         },
+        "lan_access": {
+            "type": "boolean",
+            "description": "The access to the LAN is on and the list is not empty. Read it, not lan_networks, to know if the LAN is open"
+        },
         "lan_networks": {
             "type": "array",
-            "description": "Networks behind the hub node the users reach",
+            "description": "Networks behind the hub node the users reach. The saved list, also when lan_access is false",
             "items": {
                 "type": "string"
             }
@@ -119,11 +127,18 @@
                 "closed",
                 "unknown"
             ],
-            "description": "Access to the LAN, as the rules are loaded: off when the list is empty and no rule accepts a network, or on a node of a hub. open when the rules accept the listed networks, or still accept a network after a failed reload with an empty list. closed when its rules could not load or a node in lan_blocked_by did not publish its addresses. unknown when the server is stopped or its rules are not loaded yet"
+            "description": "Access to the LAN, as the rules are loaded: off when the access is off or the list is empty, and no rule accepts a network, or on a node of a hub. open when the rules accept the listed networks, or still accept a network after a failed reload with the access off or an empty list. closed when its rules could not load or a node in lan_blocked_by did not publish its addresses. unknown when the server is stopped or its rules are not loaded yet"
         },
         "lan_blocked_by": {
             "type": "array",
             "description": "Module ids of the nodes of this hub that did not publish their addresses: they keep the LAN closed",
+            "items": {
+                "type": "string"
+            }
+        },
+        "node_networks": {
+            "type": "array",
+            "description": "Private networks of the cards of this node that lan_networks may hold, sorted. Empty when there is none, on a node of a hub, or when they cannot be read",
             "items": {
                 "type": "string"
             }

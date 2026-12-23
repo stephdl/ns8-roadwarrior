@@ -119,10 +119,17 @@ EOF
 - `full_tunnel`: on a hub only, send all the traffic of the users through the hub to the Internet.
   The Settings page calls it **Send all the traffic through the hub**. A request without it keeps
   the saved value. See [All the traffic through the hub](#all-the-traffic-through-the-hub).
+- `lan_access`: on a hub only, open the networks of `lan_networks` to the users. `false` closes
+  them and keeps the list. `true` needs a list, sent or saved. A request without it keeps the
+  saved value. The Settings page calls it **Open the local network of the hub to the VPN**. See
+  [Networks behind the hub](#networks-behind-the-hub).
 - `lan_networks`: on a hub only, the private networks behind the hub node that the users reach,
   like `["192.168.1.0/24"]`. A single address is saved as a /32. Empty by default. A request
-  without it keeps the saved list. The Settings page calls it **Networks behind the hub**. See
-  [Networks behind the hub](#networks-behind-the-hub).
+  without it keeps the saved list. The Settings page calls it **Networks or addresses to open**.
+
+A request without a field: `full_tunnel`, `lan_access` and `lan_networks` keep their saved value.
+`totp_required`, `expose_samba` and `expose_ssh` become false. `user_domain` is required with
+`certificate_password`: without it the request fails with `user_domain_required`.
 
 What the VPN users reach on a node:
 
@@ -170,8 +177,8 @@ the public address of the hub node. Keep in mind:
     on. Not tested.
 - No port is filtered toward the Internet. Spam or an attack from an infected laptop leaves with
   the address of your node.
-- The users reach the nodes as before. The LAN behind the hub node stays closed, unless you list
-  its networks in `lan_networks`.
+- The users reach the nodes as before. The LAN behind the hub node stays closed, unless you turn on
+  `lan_access` with its networks in `lan_networks`.
 - The clients refuse IPv6: an IPv6 only site does not open, a site with both opens over IPv4.
 - The DNS queries go to the hub resolver. Windows clients also get `block-outside-dns`. The
   `openvpn` command on Linux needs one more option, given in the user guide.
@@ -194,8 +201,28 @@ works](network.md#all-the-traffic-through-the-hub).
 
 ### Networks behind the hub
 
-List in `lan_networks` the networks of the hub node that the users may reach, like a printer or
-a NAS. It works with `full_tunnel` on or off, and on a second network card of the node.
+Turn on `lan_access` and list in `lan_networks` the networks of the hub node that the users may
+reach, like a printer or a NAS. It works with `full_tunnel` on or off, and on a second network
+card of the node. For the Internet exit alone, leave the access off.
+
+With the access off, the hub works as with an empty list: no route, no rule. The list is kept,
+and comes back when the access is turned on again. The access is on only with a list: `true`
+with an empty list, or with none saved, fails with `lan_networks_required`.
+
+A request without `lan_access` keeps the saved value. It never opens an access that was turned
+off, even when it sends a list: the list is saved, and stays closed. Send `lan_access: true` to
+open it. A request with `lan_networks: []` and no `lan_access` closes the LAN, as before. Before
+this setting, a hub with a list was open: after the update it is on, and a hub without a list is
+off. Nothing needs to be done.
+
+Under the list, the Settings page shows a button for each private network of the cards of the
+hub node, when the list does not hold it yet. A click adds it to the list. Nothing is saved until
+you save. On a rented server, this network can belong to the provider and to other customers:
+add it only if your own devices are on it. A node in a container has no card of its own, so it
+gets no button: type the network.
+
+To go back to an older version of the module, empty the list first. An older version does not
+know the access setting, so it opens a kept list.
 
 - The devices see the address of the hub node, not the VPN address of the user. They cannot tell
   the users apart.
@@ -228,8 +255,8 @@ needs nothing.
 
 A save fails when the hub cannot reload its rules. The old rules may then still be loaded, so a
 removed network may still be open. The log says what is loaded when the hub can read it, and
-`lan_state` and `exit_state` show it: `open` with an empty list, or with `full_tunnel` off, means
-that the old rules still accept it. Read the logs of the module, then save again.
+`lan_state` and `exit_state` show it: `open` with the access off or an empty list, or with
+`full_tunnel` off, means that the old rules still accept it. Read the logs of the module, then save again.
 
 Before you fill the list, update the instance of every node of this hub. A node publishes the
 addresses of its machine, so the hub can refuse them. While one node has not published them, the
@@ -239,11 +266,18 @@ A node sends its addresses to the leader node. While the leader is off, a node t
 address keeps the old one known by the hub, so its new address answers through the LAN. After
 an outage of the leader, if a node changed its address meanwhile, save the settings of the hub.
 
-`get-configuration` returns `lan_state`, read from the loaded rules:
+`get-configuration` returns `lan_access`, true when the access is on and the list is not empty.
+`lan_networks` is the saved list, also when the access is off: it alone does not say that the
+LAN is open. Read `lan_access`, or `lan_state` for the loaded rules. `node_networks` gives the
+networks of the buttons.
 
-- `off`: the list is empty and no rule accepts a network, or the instance is a node of a hub.
-- `open`: the rules accept the listed networks. With an empty list, a failed save left the old
-  rules loaded: save again.
+`lan_state` is read from the loaded rules:
+
+- `off`: the access is off or the list is empty, and no rule accepts a network, or the instance
+  is a node of a hub. With the access off, the nodes that did not publish their addresses do not
+  count.
+- `open`: the rules accept the listed networks. With the access off or an empty list, a failed
+  save left the old rules loaded: save again.
 - `closed`: the hub could not load its rules, or a node of `lan_blocked_by` did not publish its
   addresses. The users reach the nodes, not the LAN. Read the logs of the module. For each node
   that is named, update its instance, or remove it from the hub if it left. Then save the
@@ -273,13 +307,16 @@ allowlists. Remove all the accounts to change them.
 | `link_overlap` | the link network of the hub overlaps a network of this node |
 | `accounts_exist` | a node of a hub has no users: remove them first |
 | `hub_has_spokes` | remove the other nodes before leaving the hub role or changing the network |
+| `lan_networks_required` | `lan_access` is true with an empty list, or with none sent and none saved |
 | `invalid_lan_network` | an entry of `lan_networks` is not an IPv4 network or address, or has host bits, like `192.168.1.5/24` |
 | `lan_network_not_private` | an entry of `lan_networks` is outside `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16` |
 | `lan_network_overlap` | an entry of `lan_networks` overlaps the VPN network, its link half or the cluster network |
 | `too_many_lan_networks` | more than 20 entries in `lan_networks` |
 
-The errors of `lan_networks` give the bad entry as their value. A restore checks the saved list
-against the cluster too: with an overlap, the hub stays stopped until you fix the list.
+The errors of `lan_networks` give the bad entry as their value. The overlap is checked only when
+the access ends up on: a kept list may overlap a new VPN or cluster network while the access is
+off, and turning it on checks it again. A restore checks the saved list against the cluster too
+when the access is on: with an overlap, the hub stays stopped until you fix the list.
 
 Saving keeps the users connected when only the resolver or the routes change, for example
 `expose_samba`. A change of the server settings restarts it and drops the sessions.
@@ -516,7 +553,8 @@ started by the OpenVPN service. Joining a computer to the domain through the VPN
 
 The backup holds the settings, the PKI with the revocation list, the accounts with their end
 date, the authenticator secrets, the used codes, the login history and the VPN address of each
-account. A node of a hub also keeps its link key and certificate.
+account. A node of a hub also keeps its link key and certificate. The access to the networks
+behind the hub and its list are kept, on or off.
 
 A restore, a clone or a move runs `configure-module` again with the saved settings. It creates
 the tun, the firewall zone and, for a hub, the public port on the target node. The CA is the same,

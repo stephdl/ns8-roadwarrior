@@ -77,6 +77,8 @@ Update roadwarrior to the image under test
     Should Be Equal    ${after}[full_tunnel]    ${FALSE}
     Should Be Empty    ${after}[lan_networks]
     Should Be Equal    ${after}[lan_state]    off
+    # A hub without a list is off after the update, with no step of the user
+    Should Not Be True    ${after}[lan_access]
     ${ca_after} =    Fingerprint    ca.crt
     Should Be Equal    ${ca_after}    ${ca}    the update must keep the CA
     ${output} =    Execute Command    runagent -m ${module_id} systemctl --user is-active openvpn-hub openvpn-hub-server openvpn-hub-dns openvpn-s2s openvpn-spoke
@@ -114,6 +116,20 @@ Check if invalid LAN networks are refused
     ${config} =    Configuration    certificate    lan_networks=${networks}
     ${error} =    LAN validation error of    ${config}
     Should Be Equal    ${error}[error]    too_many_lan_networks
+    ${config} =    Configuration    certificate    lan_access=true
+    ${error} =    LAN validation error of    ${config}
+    Should Be Equal    ${error}[error]    lan_networks_required
+    # The control: turning on with no list sent must find no saved list to open
+    ${saved} =    Run task    module/${module_id}/get-configuration    {}
+    Should Be Empty    ${saved}[lan_networks]
+    ${config} =    Configuration    certificate    lan_networks=${NONE}    lan_access=true
+    ${error} =    LAN validation error of    ${config}
+    Should Be Equal    ${error}[error]    lan_networks_required
+    # The form of each entry is checked even with the access off
+    ${config} =    Configuration    certificate    lan_networks=["rwci-junk"]    lan_access=false
+    ${error} =    LAN validation error of    ${config}
+    Should Be Equal    ${error}[error]    invalid_lan_network
+    Should Be Equal    ${error}[value]    rwci-junk
 
 Check if the hub gives the URL of cluster-admin through the VPN
     # The single node of the test is the leader
