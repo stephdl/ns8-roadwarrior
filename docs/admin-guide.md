@@ -452,6 +452,9 @@ What the rights do not cover:
   right. A DNS tunnel stays possible.
 - An account without the Internet right keeps its own Internet connection. A `redirect-gateway`
   added to its profile gets nothing out through the hub.
+- With NetworkManager, that user has no Internet at all until the VPN connection is limited to its
+  own networks, as on a hub with `full_tunnel` off. Nothing leaks. The
+  [user guide](user-guide.md#linux-with-networkmanager) gives the option.
 
 If the hub cannot read or apply the rights at a login, the account reaches the nodes only, and the
 log of the server says why. If the hub cannot tell whether the VPN address still holds a right of

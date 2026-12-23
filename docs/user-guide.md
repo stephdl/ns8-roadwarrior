@@ -22,6 +22,12 @@ Linux needs one more option for the DNS, see below. Sites that only have an IPv6
 open, and sites with both open over IPv4. Your printer and your home network stay outside the
 tunnel.
 
+Your administrator can also keep your Internet traffic outside the VPN, even when the others send
+it through the VPN. Then do as when only the company traffic goes through the VPN: on Linux with
+NetworkManager, set the `never-default` option shown below, or you have no Internet while the VPN
+is on. If your administrator changes this for you, the VPN stops. Change the option, then connect
+again.
+
 When your administrator turns this on or off:
 
 - download your profile again;
@@ -76,7 +82,8 @@ nmcli connection import type openvpn file john@vpn.example.org.ovpn
 ```
 
 If only the company traffic goes through the VPN, tell NetworkManager to keep the rest outside.
-Without this, it sends everything into the VPN and you lose the Internet:
+This is also true when your administrator keeps your own Internet traffic outside the VPN. Without
+this, it sends everything into the VPN and you lose the Internet:
 
 ```sh
 nmcli connection modify "john@vpn.example.org" ipv4.never-default yes ipv6.never-default yes
@@ -213,7 +220,7 @@ not use the VPN DNS. Then:
 | The client never connects, it retries | Check your Internet. Your network may block UDP: try another one, or tell your administrator |
 | Authentication failed | Check your user name and password. Your account may be disabled or expired: ask your administrator |
 | The code is refused | Check the time of your phone: it must be on time. Use a new code, each one works once |
-| Connected, but no Internet | On Linux, if only the company traffic goes through the VPN, set the option of NetworkManager above |
+| Connected, but no Internet | On Linux, if only the company traffic goes through the VPN, or your Internet traffic stays outside it, set the option of NetworkManager above |
 | Connected, but the traffic leaves outside the VPN | On Linux, if all your traffic goes through the VPN, remove the option of NetworkManager above |
 | After a change of the setting, the web works but the company apps do not open | Your traffic leaves outside the VPN. Turn the VPN off and on |
 | A company printer or NAS does not answer | Your home network may use the same addresses. Tell your administrator |
