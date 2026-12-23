@@ -609,6 +609,14 @@ as root.
 The history keeps one year of events. A busy instance keeps less: when the file passes 32 MB, only
 the last 100000 events stay.
 
+The **Download login history** button of the Accounts page opens a window to choose the period. It
+starts with the last 30 days, today included, and nothing downloads until you click **Download
+JSON**. Both days are included in full, in the time zone of the browser. Clear a date to leave that
+side open. With both dates empty, you get everything the server keeps: one year at most, and less
+on a busy server. If the result is too large, the window shows a message next to the dates: choose
+a shorter period and try again. The download is encrypted in the same way, and the JSON file does
+not change. The window of one account has its own date filter and does not change.
+
 ## Sessions
 
 The **Sessions** page lists the open sessions, refreshes every 30 seconds and can disconnect one.
