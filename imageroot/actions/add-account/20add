@@ -7,6 +7,7 @@
 
 import json
 import sys
+import time
 import ovpn_module as om
 
 request = json.load(sys.stdin)
@@ -18,6 +19,16 @@ if name.lower() in {account.lower() for account in accounts}:
     om.fail_validation("name", name, "account_exists")
 if name == "server":
     om.fail_validation("name", name, "name_reserved")
+expires_at = request.get("expires_at", "")
+if expires_at:
+    try:
+        end = om.end_time(expires_at)
+    except ValueError:
+        om.fail_validation("expires_at", expires_at, "invalid_expires_at")
+    if end <= time.time():
+        om.fail_validation("expires_at", expires_at, "expires_at_past")
 om.podman_exec("ovpn-pki", "add", name)
 accounts[name] = {"created": om.now()}
+if expires_at:
+    accounts[name]["expires_at"] = expires_at
 om.save_accounts(accounts)

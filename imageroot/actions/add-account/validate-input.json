@@ -2,10 +2,14 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "title": "Add a VPN account",
     "$id": "http://schema.nethserver.org/roadwarrior/add-account-input.json",
-    "description": "Issue a client certificate. With password logins, the name is a user of the user domain.",
+    "description": "Issue a client certificate. With password logins, the name is a user of the user domain. An optional end date refuses the account from that moment.",
     "examples": [
         {
             "name": "alice"
+        },
+        {
+            "name": "bob",
+            "expires_at": "2027-01-01T00:00:00Z"
         }
     ],
     "type": "object",
@@ -16,6 +20,10 @@
         "name": {
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "expires_at": {
+            "type": "string",
+            "description": "First moment of refusal, in UTC, like 2027-01-01T00:00:00Z. Omitted or empty: no limit."
         }
     }
 }

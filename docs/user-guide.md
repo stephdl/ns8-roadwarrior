@@ -211,7 +211,7 @@ not use the VPN DNS. Then:
 | You see | Do |
 | --- | --- |
 | The client never connects, it retries | Check your Internet. Your network may block UDP: try another one, or tell your administrator |
-| Authentication failed | Check your user name and password. Your account may be disabled: ask your administrator |
+| Authentication failed | Check your user name and password. Your account may be disabled or expired: ask your administrator |
 | The code is refused | Check the time of your phone: it must be on time. Use a new code, each one works once |
 | Connected, but no Internet | On Linux, if only the company traffic goes through the VPN, set the option of NetworkManager above |
 | Connected, but the traffic leaves outside the VPN | On Linux, if all your traffic goes through the VPN, remove the option of NetworkManager above |
