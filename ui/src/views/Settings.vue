@@ -511,11 +511,14 @@ export default {
         .map((line) => line.trim())
         .filter((line) => line);
     },
+    // A full tunnel change closes every session, so its warning alone tells the whole story
     lanNetworksChanged() {
       return (
         this.configured &&
         this.savedMode === "hub" &&
-        this.lanNetworkList.join("\n") !== this.savedLanNetworks.join("\n")
+        !this.fullTunnelChanged &&
+        [...this.lanNetworkList].sort().join("\n") !==
+          [...this.savedLanNetworks].sort().join("\n")
       );
     },
     lanClosed() {
@@ -797,6 +800,22 @@ export default {
       this.error.configureModule = message;
       this.loading.configureModule = false;
     },
+    // A failed save can leave the old rules loaded: refresh what the hub runs, keep the form as typed
+    saveFailed(message) {
+      this.configureFailed(message);
+      this.runModuleTask({
+        action: "get-configuration",
+        completed: (config) => {
+          this.savedFullTunnel = config.full_tunnel || false;
+          this.savedLanNetworks = config.lan_networks || [];
+          this.exitState = config.exit_state || "unknown";
+          this.lanState = config.lan_state || "off";
+          this.lanBlockedBy = config.lan_blocked_by || [];
+        },
+        aborted: () => {},
+        failed: () => {},
+      });
+    },
     joinHub() {
       // The admin carries the request of this node to the hub, then the answer back:
       // no instance gets rights on another one
@@ -864,8 +883,8 @@ export default {
         },
         validationFailed:
           validationFailed || this.configureModuleValidationFailed,
-        aborted: this.configureFailed,
-        failed: this.configureFailed,
+        aborted: this.saveFailed,
+        failed: this.saveFailed,
       });
     },
   },
