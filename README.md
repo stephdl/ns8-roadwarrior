@@ -86,6 +86,8 @@ need only podman, and the CI runs them before each image build:
 tests/unit/run.sh
 ```
 
+`tests/unit/run.sh ui` runs only the tests of the browser code.
+
 The Robot Framework tests in [tests/](tests/) install the module, then connect real OpenVPN
 clients from the node: certificate mode, password mode with an authenticator, backup and restore.
 A UI suite takes screenshots. The last suite removes the module.

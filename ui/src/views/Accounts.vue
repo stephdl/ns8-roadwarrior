@@ -701,6 +701,7 @@
           />
         </div>
         <NsDataTable
+          v-if="!error.getLoginHistory"
           :allRows="filteredHistory"
           :columns="i18nHistoryColumns"
           :rawColumns="historyColumns"
@@ -777,7 +778,7 @@ import {
 } from "@nethserver/ns8-ui-lib";
 import ModuleTask from "@/mixins/moduleTask";
 import SpokeEmptyState from "@/components/SpokeEmptyState.vue";
-import { createSealKey, openSealed } from "@/lib/seal";
+import { canOpenCompressed, createSealKey, openSealed } from "@/lib/seal";
 import { calendarOptions } from "@/lib/calendar";
 import {
   lastDayToExpiresAt,
@@ -840,6 +841,7 @@ export default {
       datePlaceholder: "yyyy-mm-dd",
       datePattern: "\\d{4}-\\d{1,2}-\\d{1,2}",
       history: [],
+      historyRequest: 0,
       historyPage: [],
       historyColumns: ["time", "event", "address", "detail"],
       historyFrom: "",
@@ -1209,7 +1211,9 @@ export default {
       }
       return event.vpn_address || "-";
     },
-    showHistoryModal(row) {
+    async showHistoryModal(row) {
+      // A late answer of an older opening must not touch the window
+      const request = ++this.historyRequest;
       this.currentAccount = row.name;
       this.history = [];
       this.historyFrom = "";
@@ -1217,22 +1221,54 @@ export default {
       this.error.getLoginHistory = "";
       this.isShownHistoryModal = true;
       this.loading.getLoginHistory = true;
+      if (!canOpenCompressed()) {
+        this.error.getLoginHistory = this.$t("accounts.browser_not_supported");
+        this.loading.getLoginHistory = false;
+        return;
+      }
+      let seal;
+      try {
+        seal = await createSealKey();
+      } catch (e) {
+        if (request === this.historyRequest) {
+          this.error.getLoginHistory = this.$t(
+            "accounts.browser_not_supported"
+          );
+          this.loading.getLoginHistory = false;
+        }
+        return;
+      }
+      if (request !== this.historyRequest) {
+        return;
+      }
+      const fail = (message) => {
+        if (request !== this.historyRequest) {
+          return;
+        }
+        this.error.getLoginHistory = message;
+        this.loading.getLoginHistory = false;
+      };
       this.runModuleTask({
         action: "get-login-history",
-        data: { name: row.name },
+        data: { name: row.name, public_key: seal.publicKey },
         isNotificationHidden: true,
-        completed: (result) => {
-          this.history = result.events;
-          this.loading.getLoginHistory = false;
+        completed: async (sealed) => {
+          try {
+            const result = await openSealed(sealed, seal.privateKey);
+            if (request !== this.historyRequest) {
+              return;
+            }
+            this.history = result.events;
+            this.loading.getLoginHistory = false;
+          } catch (e) {
+            fail(this.$t("accounts.decryption_failed"));
+          }
         },
-        aborted: (message) => {
-          this.error.getLoginHistory = message;
-          this.loading.getLoginHistory = false;
+        validationFailed: (errors) => {
+          fail(this.$t("accounts." + errors[0].error));
         },
-        failed: (message) => {
-          this.error.getLoginHistory = message;
-          this.loading.getLoginHistory = false;
-        },
+        aborted: fail,
+        failed: fail,
       });
     },
     saveBlob(blob, filename) {
