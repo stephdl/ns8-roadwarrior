@@ -156,6 +156,7 @@
     "period_too_large": "L'historique de cette période est trop volumineux pour être téléchargé. Choisissez une période plus courte.",
     "browser_not_supported": "Ce navigateur ne peut pas ouvrir des données chiffrées. Utilisez un navigateur récent et ouvrez cette page en HTTPS.",
     "decryption_failed": "Les données n'ont pas pu être déchiffrées. Fermez cette fenêtre et réessayez.",
+    "profile_decryption_failed": "Le profil n'a pas pu être déchiffré. Téléchargez-le à nouveau.",
     "totp_needs_password": "L'authentificateur nécessite une connexion par mot de passe",
     "enroll_totp_title": "Authentificateur de {name}",
     "totp_once_title": "Le secret n'est affiché qu'une fois",

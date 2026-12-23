@@ -77,6 +77,12 @@ test("public key is base64 SPKI of an RSA 2048 key", async () => {
   assert.equal(key.algorithm.modulusLength, 2048);
 });
 
+test("rejects a new key without crypto.subtle", async () => {
+  await withGlobal("crypto", {}, async () => {
+    await assert.rejects(createSealKey());
+  });
+});
+
 test("opens a plain sealed payload", async () => {
   const { publicKey, privateKey } = await createSealKey();
   const payload = { profile: "client\nremote host 1194", filename: "a.ovpn" };

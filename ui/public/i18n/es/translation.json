@@ -156,6 +156,7 @@
     "period_too_large": "El historial de este período es demasiado grande para descargarlo. Elija un período más corto.",
     "browser_not_supported": "Este navegador no puede abrir datos cifrados. Use un navegador reciente y abra esta página por HTTPS.",
     "decryption_failed": "No se pudieron descifrar los datos. Cierre esta ventana e inténtelo de nuevo.",
+    "profile_decryption_failed": "No se pudo descifrar el perfil. Descárguelo de nuevo.",
     "totp_needs_password": "El autenticador requiere inicios de sesión con contraseña",
     "enroll_totp_title": "Autenticador de {name}",
     "totp_once_title": "El secreto se muestra una sola vez",
