@@ -289,6 +289,45 @@
                   : $t("settings.ssh_ports_unknown")
               }}
             </p>
+            <template v-if="mode === 'hub'">
+              <NsToggle
+                value="fullTunnel"
+                :label="$t('settings.full_tunnel')"
+                v-model="fullTunnel"
+                :disabled="stillLoading"
+                class="mg-bottom"
+              >
+                <template #tooltip>
+                  {{ $t("settings.full_tunnel_tooltip") }}
+                </template>
+                <template slot="text-left">{{
+                  $t("settings.disabled")
+                }}</template>
+                <template slot="text-right">{{
+                  $t("settings.enabled")
+                }}</template>
+              </NsToggle>
+              <NsInlineNotification
+                v-if="fullTunnelChanged"
+                kind="warning"
+                :title="$t('settings.full_tunnel_change_title')"
+                :description="
+                  fullTunnel
+                    ? $t('settings.full_tunnel_on_description')
+                    : $t('settings.full_tunnel_off_description')
+                "
+                :showCloseButton="false"
+                class="maxwidth"
+              />
+            </template>
+            <NsInlineNotification
+              v-if="exitClosed"
+              kind="error"
+              :title="$t('settings.exit_closed_title')"
+              :description="$t('settings.exit_closed_description')"
+              :showCloseButton="false"
+              class="maxwidth"
+            />
             <cv-row v-if="error.configureModule">
               <cv-column>
                 <NsInlineNotification
@@ -325,7 +364,8 @@ import {
 import ModuleTask from "@/mixins/moduleTask";
 
 // The link of the leader takes a few seconds to connect after a save, and the hub
-// writes its status file every 10 seconds: check again for about 30 seconds
+// writes its status file every 10 seconds: check again for about 30 seconds.
+// The exit rules load after the server restarts, so their state waits for the same checks
 const LEADER_LINK_CHECKS = 10;
 const LEADER_LINK_CHECK_MS = 3000;
 
@@ -358,6 +398,10 @@ export default {
       totpRequired: false,
       exposeSamba: false,
       exposeSsh: false,
+      fullTunnel: false,
+      // The warning and the error follow the saved value, not the toggle being edited
+      savedFullTunnel: false,
+      exitState: "unknown",
       sshPorts: [],
       sambaAvailable: false,
       ipAllowlist: "",
@@ -392,6 +436,21 @@ export default {
     ...mapState(["instanceName", "core", "appName"]),
     stillLoading() {
       return this.loading.getConfiguration || this.loading.configureModule;
+    },
+    // Only a running hub has sessions to drop
+    fullTunnelChanged() {
+      return (
+        this.configured &&
+        this.savedMode === "hub" &&
+        this.fullTunnel !== this.savedFullTunnel
+      );
+    },
+    exitClosed() {
+      return (
+        this.savedMode === "hub" &&
+        this.savedFullTunnel &&
+        this.exitState === "closed"
+      );
     },
     // Another hub whose network and link overlap this one: allowed, but the users cannot tell the two VPNs apart
     networkSharedWith() {
@@ -496,7 +555,7 @@ export default {
     },
     scheduleLeaderLinkCheck() {
       clearTimeout(this.leaderLinkTimer);
-      if (!this.leaderLinkDown) {
+      if (!this.leaderLinkDown && this.exitState !== "unknown") {
         this.leaderLinkChecksLeft = 0;
       }
       if (this.leaderLinkChecksLeft > 0) {
@@ -516,6 +575,7 @@ export default {
           this.leaderLinkChecksLeft--;
           this.clusterAdminUrl = config.cluster_admin_url || "";
           this.leaderLinkDown = config.leader_link_down || false;
+          this.exitState = config.exit_state || "unknown";
           this.scheduleLeaderLinkCheck();
         },
         aborted: stop,
@@ -537,6 +597,10 @@ export default {
       this.sambaAvailable = config.samba_available;
       this.exposeSamba = config.expose_samba && config.samba_available;
       this.exposeSsh = config.expose_ssh;
+      this.fullTunnel = config.full_tunnel || false;
+      this.savedFullTunnel = this.fullTunnel;
+      // An older backend sends no state: read it as not known yet
+      this.exitState = config.exit_state || "unknown";
       this.sshPorts = config.ssh_ports || [];
       this.ipAllowlist = config.ip_allowlist;
       this.clusterAdminUrl = config.cluster_admin_url || "";
@@ -620,6 +684,7 @@ export default {
         totp_required: passwordMode && this.totpRequired,
         expose_samba: this.exposeSamba,
         expose_ssh: this.exposeSsh,
+        full_tunnel: this.fullTunnel,
       });
     },
     configureFailed(message) {
