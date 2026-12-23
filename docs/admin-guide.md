@@ -544,7 +544,8 @@ session duration and the traffic. A refusal holds a reason: `wrong_password`, `w
 `challenge_expired`, `code_reused`, `account_disabled`, `account_expired`, `totp_not_enrolled`,
 `certificate_mismatch` or `error`.
 
-The history keeps the last 15000 events of the instance, trimmed when the file passes 4 MB.
+The history keeps one year of events. A busy instance keeps less: when the file passes 32 MB, only
+the last 100000 events stay.
 
 ## Sessions
 
