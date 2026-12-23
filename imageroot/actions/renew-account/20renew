@@ -10,6 +10,7 @@
 
 import json
 import sys
+import agent
 import ovpn_module as om
 
 request = json.load(sys.stdin)
@@ -17,4 +18,7 @@ name = request["name"]
 om.require_server()
 om.require_enabled_account(name)
 om.podman_exec("ovpn-pki", "renew", name)
-om.podman_exec("ovpn-mgmt", "kill", name, check=False)
+if om.close_sessions(name) is False:
+    print(agent.SD_ERR + f"the certificate of {name} is renewed, but its open session could not be closed:"
+          " run kill-session to retry", file=sys.stderr)
+    sys.exit(1)

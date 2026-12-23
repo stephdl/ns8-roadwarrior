@@ -128,8 +128,9 @@
                     kind="high-contrast"
                     :label="$t('accounts.disabled')"
                   />
+                  <!-- A failed disconnect can leave the session of a disabled account open -->
                   <NsTag
-                    v-else
+                    v-if="!row.disabled || row.connected"
                     :label="
                       row.connected
                         ? $t('accounts.connected')
@@ -1694,6 +1695,8 @@ export default {
         aborted: (message) => {
           done();
           this.actionFailed("disable-account")(message);
+          // The account may be disabled with its session still open
+          this.listAccounts();
         },
         failed: (message) => {
           done();

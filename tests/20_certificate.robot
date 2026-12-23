@@ -67,6 +67,28 @@ Check if a disconnect stops the client
     Run module action    kill-session    {"name": "laptop1"}
     Wait Until Keyword Succeeds    30 seconds    2 seconds    Client stopped on halt
 
+Check if a session that cannot be closed makes the actions fail
+    Run module action    add-account    {"name": "rwkill"}
+    Save profile    rwkill
+    Connect kept client    rwkill
+    # Without its management socket the server cannot be told to close a session
+    Move the management socket    mgmt.sock    mgmt.sock.off
+    FOR    ${action}    IN    disable-account    kill-session    remove-account
+        ${rc} =    Execute Command    api-cli run module/${module_id}/${action} --data '{"name": "rwkill"}'
+        ...    return_rc=True  return_stdout=False
+        Should Not Be Equal As Integers    ${rc}  0    ${action} must fail
+    END
+    Client stayed connected
+    # The account must stay, or nothing could retry
+    ${account} =    Account in list    rwkill
+    Should Be True    ${account}[disabled]
+    Move the management socket    mgmt.sock.off    mgmt.sock
+    Run module action    remove-account    {"name": "rwkill"}
+    Wait Until Keyword Succeeds    30s    2s    Client stopped on halt
+    ${output} =    Run module action    list-accounts
+    Should Not Contain    ${output}    "rwkill"
+    [Teardown]    Clean up the kill test
+
 Check if a removed account cannot connect
     Run module action    remove-account    {"name": "laptop1"}
     ${output} =    Connect client    laptop1
@@ -231,6 +253,18 @@ Check if the rights are set at creation and a missing one changes nothing
     [Teardown]    Execute Command    api-cli run module/${module_id}/remove-account --data '{"name": "rwrights"}'
 
 *** Keywords ***
+Move the management socket
+    [Arguments]    ${from}    ${to}
+    ${rc} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server mv /etc/openvpn/run/${from} /etc/openvpn/run/${to}
+    ...    return_rc=True  return_stdout=False
+    Should Be Equal As Integers    ${rc}  0
+
+Clean up the kill test
+    Execute Command    runagent -m ${module_id} podman exec openvpn-server sh -c 'cd /etc/openvpn/run && [ ! -e mgmt.sock.off ] || mv mgmt.sock.off mgmt.sock'
+    Remove kept client
+    Execute Command    api-cli run module/${module_id}/remove-account --data '{"name": "rwkill"}'
+    Execute Command    rm -f /root/rw-rwkill.ovpn
+
 Remove the expiry accounts
     Remove kept client
     FOR    ${name}    IN    rwexpiry    rwbad

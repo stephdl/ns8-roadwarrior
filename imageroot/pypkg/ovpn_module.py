@@ -1032,6 +1032,15 @@ def podman_exec(*args, check=True, input=None, container=CONTAINER):
     return proc
 
 
+def close_sessions(name):
+    """Disconnect the sessions of an account. None if it has none, False if one may still be open."""
+    proc = podman_exec("ovpn-mgmt", "kill", name, check=False)
+    # It also exits 1 for an account with no session: only the message tells them apart
+    if f"common name '{name}' not found" in proc.stderr:
+        return None
+    return proc.returncode == 0
+
+
 def server_running():
     return subprocess.run(["systemctl", "--user", "-q", "is-active", SERVER_UNIT]).returncode == 0
 
