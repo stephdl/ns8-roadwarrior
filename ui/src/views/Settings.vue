@@ -452,6 +452,10 @@ export default {
       exitState: "unknown",
       lanNetworks: "",
       savedLanNetworks: [],
+      // What the backend stored after a failed save, apart from the last good values above
+      storedFullTunnel: false,
+      storedLanNetworks: [],
+      lastSaveFailed: false,
       lanState: "off",
       lanBlockedBy: [],
       sshPorts: [],
@@ -517,8 +521,8 @@ export default {
         this.configured &&
         this.savedMode === "hub" &&
         !this.fullTunnelChanged &&
-        [...this.lanNetworkList].sort().join("\n") !==
-          [...this.savedLanNetworks].sort().join("\n")
+        !this.lastSaveFailed &&
+        !this.sameNetworks(this.lanNetworkList, this.savedLanNetworks)
       );
     },
     lanClosed() {
@@ -529,15 +533,17 @@ export default {
       return (
         !this.stillLoading &&
         this.savedMode === "hub" &&
-        !this.savedLanNetworks.length &&
-        this.lanState === "open"
+        this.lanState === "open" &&
+        (!this.storedLanNetworks.length ||
+          (this.lastSaveFailed &&
+            !this.sameNetworks(this.storedLanNetworks, this.savedLanNetworks)))
       );
     },
     exitStillOpen() {
       return (
         !this.stillLoading &&
         this.savedMode === "hub" &&
-        !this.savedFullTunnel &&
+        !this.storedFullTunnel &&
         this.exitState === "open"
       );
     },
@@ -620,6 +626,9 @@ export default {
       const address = bytes.reduce((acc, b) => acc * 256 + b, 0);
       return { address, prefix: prefix - 1 };
     },
+    sameNetworks(a, b) {
+      return [...a].sort().join("\n") === [...b].sort().join("\n");
+    },
     maskAddress(address, prefix) {
       return Math.floor(address / 2 ** (32 - prefix));
     },
@@ -699,6 +708,9 @@ export default {
       // An older backend sends no list and no state: read them as empty and off
       this.savedLanNetworks = config.lan_networks || [];
       this.lanNetworks = this.savedLanNetworks.join("\n");
+      this.storedFullTunnel = this.savedFullTunnel;
+      this.storedLanNetworks = this.savedLanNetworks;
+      this.lastSaveFailed = false;
       this.lanState = config.lan_state || "off";
       this.lanBlockedBy = config.lan_blocked_by || [];
       this.sshPorts = config.ssh_ports || [];
@@ -803,14 +815,18 @@ export default {
     // A failed save can leave the old rules loaded: refresh what the hub runs, keep the form as typed
     saveFailed(message) {
       this.configureFailed(message);
+      this.lastSaveFailed = true;
       this.runModuleTask({
         action: "get-configuration",
         completed: (config) => {
-          this.savedFullTunnel = config.full_tunnel || false;
-          this.savedLanNetworks = config.lan_networks || [];
+          this.storedFullTunnel = config.full_tunnel || false;
+          this.storedLanNetworks = config.lan_networks || [];
           this.exitState = config.exit_state || "unknown";
           this.lanState = config.lan_state || "off";
           this.lanBlockedBy = config.lan_blocked_by || [];
+          // The server may still be restarting: read an unknown state again, as after a good save
+          this.leaderLinkChecksLeft = LEADER_LINK_CHECKS;
+          this.scheduleLeaderLinkCheck();
         },
         aborted: () => {},
         failed: () => {},
