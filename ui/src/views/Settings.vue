@@ -23,6 +23,7 @@
       <cv-column>
         <cv-form
           @submit.prevent="configureModule"
+          @focusin="keepFocusClear"
           :class="['settings-form', { 'save-failed': error.configureModule }]"
         >
           <cv-tile v-if="configured" light class="allowlist-tile">
@@ -501,7 +502,7 @@
               </template>
             </div>
           </cv-tile>
-          <div class="save-bar">
+          <div ref="saveBar" class="save-bar">
             <NsInlineNotification
               v-if="error.configureModule"
               kind="error"
@@ -813,6 +814,25 @@ export default {
       const on =
         config.lan_access === undefined ? list.length > 0 : config.lan_access;
       return on ? list : [];
+    },
+    // The browser takes a field under the bar as visible and does not scroll to it
+    keepFocusClear(event) {
+      const field = event.target;
+      const bar = this.$refs.saveBar;
+      if (!bar || bar.contains(field) || !field.matches(":focus-visible")) {
+        return;
+      }
+      if (
+        field.getBoundingClientRect().bottom <= bar.getBoundingClientRect().top
+      ) {
+        return;
+      }
+      // Honours scroll-margin-bottom, and does nothing for a mouse click on a button
+      field.scrollIntoView({ block: "nearest" });
+      // A field taller than the free space keeps its top in view
+      if (field.getBoundingClientRect().top < 0) {
+        field.scrollIntoView({ block: "start" });
+      }
     },
     goToHttpRoutes() {
       this.core.$router.push("/settings/http-routes");
@@ -1161,7 +1181,11 @@ export default {
 }
 
 .section-intro {
-  flex: 1 1 15rem;
+  // Same width in every tile: a long title wraps instead of widening the column
+  flex: 0 1 15rem;
+  min-width: 0;
+  overflow-wrap: break-word;
+  hyphens: auto;
 
   h3 {
     margin-bottom: $spacing-03;
@@ -1201,29 +1225,36 @@ export default {
   border-top: 1px solid $ui-03;
 }
 
-.save-error {
+.save-bar .save-error {
   flex: 1 1 20rem;
   max-width: none;
+  // The notification style has a bottom margin of its own
   margin: 0;
 }
 
+// Carbon gives a notification 18rem at least: too wide for a phone
+.settings-form ::v-deep .bx--inline-notification {
+  min-width: 0;
+}
+
 // Without it the browser sees a field under the bar as visible and does not scroll
-.settings-form ::v-deep input,
-.settings-form ::v-deep textarea,
-.settings-form ::v-deep button,
-.settings-form ::v-deep a {
+.settings-form ::v-deep * {
   scroll-margin-bottom: 10rem;
 }
 
 // The bar is higher on a phone while the error shows
-.settings-form.save-failed ::v-deep input,
-.settings-form.save-failed ::v-deep textarea,
-.settings-form.save-failed ::v-deep button,
-.settings-form.save-failed ::v-deep a {
+.settings-form.save-failed ::v-deep * {
   scroll-margin-bottom: 17rem;
 }
 
-.settings-form .save-bar ::v-deep button {
+.settings-form .save-bar ::v-deep * {
   scroll-margin-bottom: 0;
+}
+
+@media (max-width: 41.98rem) {
+  .settings-section,
+  .save-bar {
+    padding: $spacing-05;
+  }
 }
 </style>
