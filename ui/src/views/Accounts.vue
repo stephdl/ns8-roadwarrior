@@ -346,8 +346,7 @@
               v-if="hubSettingsRead && !fullTunnel"
               class="bx--form__helper-text"
             >
-              {{ $t("accounts.internet_off_on_hub") }}
-              {{ $t("accounts.right_given_when_on") }}
+              {{ $t("accounts.off_in_settings") }}
             </p>
             <p v-else class="bx--form__helper-text">
               {{ $t("accounts.allow_internet_helper") }}
@@ -370,8 +369,7 @@
               v-if="hubSettingsRead && !lanAccess"
               class="bx--form__helper-text"
             >
-              {{ $t("accounts.lan_off_on_hub") }}
-              {{ $t("accounts.right_given_when_on") }}
+              {{ $t("accounts.off_in_settings") }}
             </p>
             <p v-else class="bx--form__helper-text">
               {{ $t("accounts.allow_lan_helper") }}
@@ -560,7 +558,8 @@
       }}</template>
       <template slot="content">
         <cv-form @submit.prevent="setAccountRights">
-          <p class="mg-bottom">
+          <!-- Both toggles disabled: nothing can change -->
+          <p v-if="internetUsable || lanUsable" class="mg-bottom">
             {{ $t("accounts.change_rights_description") }}
           </p>
           <NsToggle
@@ -577,7 +576,6 @@
             v-if="hubSettingsRead && !fullTunnel"
             class="bx--form__helper-text"
           >
-            {{ $t("accounts.internet_off_on_hub") }}
             {{ $t(rightWhenOn(savedRights.allow_internet)) }}
           </p>
           <p v-else class="bx--form__helper-text">
@@ -594,7 +592,6 @@
             <template slot="text-right">{{ $t("settings.enabled") }}</template>
           </NsToggle>
           <p v-if="hubSettingsRead && !lanAccess" class="bx--form__helper-text">
-            {{ $t("accounts.lan_off_on_hub") }}
             {{ $t(rightWhenOn(savedRights.allow_lan)) }}
           </p>
           <p v-else class="bx--form__helper-text">
@@ -1143,8 +1140,8 @@ export default {
     },
     rightWhenOn(saved) {
       return saved
-        ? "accounts.right_given_when_on"
-        : "accounts.right_removed_when_on";
+        ? "accounts.off_in_settings"
+        : "accounts.off_in_settings_and_user";
     },
     lastSecond,
     formatTimestamp(seconds) {
