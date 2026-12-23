@@ -15,6 +15,7 @@
             "expose_samba": true,
             "expose_ssh": false,
             "full_tunnel": false,
+            "exit_state": "off",
             "ssh_ports": ["22/tcp"],
             "user_domains": [
                 "example.org"
@@ -43,6 +44,7 @@
         "expose_samba",
         "expose_ssh",
         "full_tunnel",
+        "exit_state",
         "ssh_ports",
         "user_domains",
         "samba_available",
@@ -85,6 +87,16 @@
         "full_tunnel": {
             "type": "boolean",
             "description": "All the traffic of the users goes through the hub to the Internet"
+        },
+        "exit_state": {
+            "type": "string",
+            "enum": [
+                "off",
+                "open",
+                "closed",
+                "unknown"
+            ],
+            "description": "Internet exit of the hub: off when full_tunnel is off or on a node of a hub, closed when its rules could not load, unknown when the server is stopped or its rules are not loaded yet"
         },
         "ssh_ports": {
             "type": "array",

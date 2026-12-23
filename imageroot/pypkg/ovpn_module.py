@@ -814,6 +814,25 @@ def server_running():
     return subprocess.run(["systemctl", "--user", "-q", "is-active", SERVER_UNIT]).returncode == 0
 
 
+def exit_state(conf=None):
+    """State of the Internet exit of the users: "off", "open", "closed" or "unknown"."""
+    conf = conf or settings()
+    if mode() != "hub" or not is_configured() or not is_true(conf["OVPN_FULL_TUNNEL"]):
+        return "off"
+    if not server_running():
+        return "unknown"
+    state = "unknown"
+    for attempt in range(2):
+        if attempt:
+            # The base rules and the exit load one after the other: a read in between sees it closed
+            time.sleep(1)
+        proc = podman_exec("ovpn-firewall", "status", check=False)
+        state = proc.stdout.strip() if proc.returncode == 0 else "unknown"
+        if state != "closed":
+            break
+    return state if state in ("open", "closed") else "unknown"
+
+
 def pki_list():
     """Return {name: {"status": "valid"|"revoked"|"expired", "expires": "YYMMDDhhmmssZ"}} for the client certificates."""
     states = {"V": "valid", "R": "revoked", "E": "expired"}

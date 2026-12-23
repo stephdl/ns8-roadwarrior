@@ -116,6 +116,9 @@ EOF
 - `expose_samba`: open the ports of the Samba domain controller of the node, and push a route to
   it.
 - `expose_ssh`: accept SSH from the VPN users, on the ports where sshd answers.
+- `full_tunnel`: on a hub only, send all the traffic of the users through the hub to the Internet.
+  The Settings page calls it **Send all the traffic through the hub**. A request without it keeps
+  the saved value. See [All the traffic through the hub](#all-the-traffic-through-the-hub).
 
 What the VPN users reach on a node:
 
@@ -128,6 +131,36 @@ What the VPN users reach on a node:
 
 The SSH port is the one where sshd answers among the ports the node firewall opens. The module
 checks it at each save: after you move sshd, save the settings again.
+
+### All the traffic through the hub
+
+With `full_tunnel` on, the users reach the Internet through the hub. Their traffic leaves with
+the public address of the hub node. Keep in mind:
+
+- A change of this setting closes every VPN session once. The users reconnect by themselves,
+  except the `openvpn` command on a Linux system with IPv6 turned off: it stops with `Linux can't
+  add IPv6 to interface tun0` until the user adds the option of the [user guide](user-guide.md).
+  The same happens at the update to this version, on a hub that already has the setting on.
+- No port is filtered toward the Internet. Spam or an attack from an infected laptop leaves with
+  the address of your node.
+- The users reach the nodes as before. The LAN behind the hub node stays closed.
+- The clients refuse IPv6: an IPv6 only site does not open, a site with both opens over IPv4.
+- The DNS queries go to the hub resolver. Windows clients also get `block-outside-dns`. The
+  `openvpn` command on Linux needs one more option, given in the user guide.
+- Not tested: Windows, macOS, phones, and IPv6 with NetworkManager.
+
+When you turn it on or off, tell the users:
+
+- Download a new profile. With the setting on, it holds `preresolve`, so the client comes back by
+  itself after a long outage. With it off, the client follows the hub if its address changes.
+- With NetworkManager, remove `never-default` when it is on, set it again when it is off. Else
+  the traffic leaves outside the VPN, or the Internet is lost. The user guide gives the commands.
+
+The Settings page shows an error when the exit is on but its rules could not load.
+`get-configuration` then returns `exit_state` `closed`: the users reach the nodes, not the
+Internet. Read the logs of the module, then save the settings again or turn the option off. The
+values are `off`, `open`, `closed` and `unknown`, see [How the network
+works](network.md#all-the-traffic-through-the-hub).
 
 ### Locked settings
 
@@ -297,7 +330,9 @@ in the VPN. It forwards the Samba realm of each shared domain controller to that
 Other names go to the resolver of the hub node.
 
 The host of the VPN server is never answered through the VPN, so a client can always reconnect,
-unless `full_tunnel` is on: the client then asks every name through the VPN.
+unless `full_tunnel` is on: the client then asks every name through the VPN. A profile made with
+`full_tunnel` on resolves the host before it connects, so it does not need the VPN resolver to come
+back.
 Use a dedicated name for it, like `vpn.example.org`. If it is the FQDN of the node, cluster-admin
 on that name stays outside the tunnel.
 
@@ -341,7 +376,7 @@ started by the OpenVPN service. Joining a computer to the domain through the VPN
 ## Backup, restore, clone and move
 
 The backup holds the settings, the PKI with the revocation list, the accounts, the authenticator
-secrets, the used codes and the login history. A node of a hub also keeps its link key and
+secrets, the used codes, the login history and the VPN address of each account. A node of a hub also keeps its link key and
 certificate.
 
 A restore, a clone or a move runs `configure-module` again with the saved settings. It creates
@@ -376,8 +411,19 @@ A user cannot connect:
 A user connects but cannot open an app:
 
 - Follow the checks of the [user guide](user-guide.md#check-the-connection).
-- On Linux with NetworkManager, check that the connection uses the VPN only for its own networks.
+- On Linux with NetworkManager, check that the connection uses the VPN only for its own networks
+  when `full_tunnel` is off, and for all the traffic when it is on.
 - Check that the app route allows the VPN network, or allows everyone.
+
+A user stays connected after a restart of the hub, the web works but the company apps do not: on
+Linux with NetworkManager, the VPN may have lost its routes, and the traffic leaves outside the VPN.
+Turn it off and on. Each account keeps its VPN
+address across a restart, so this is rare, but it is not guaranteed: see [Stable VPN
+addresses](network.md#stable-vpn-addresses).
+
+A Linux user of the `openvpn` command cannot connect after `full_tunnel` was turned on, with
+`Linux can't add IPv6 to interface tun0`: IPv6 is turned off on that system. The user adds the
+option of the [user guide](user-guide.md#linux-with-the-openvpn-command).
 
 A node shows its link down on the Nodes page: check that the hub runs and that the cluster VPN
 between both nodes works.

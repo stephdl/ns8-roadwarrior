@@ -119,6 +119,60 @@ The exit refuses the addresses of the hub node, read at each start, each save an
 
 SSH of a node is rejected from the VPN by default. A shared Samba DC gets a route to its address, which is often the LAN address of the node. SSH to that address then enters the VPN and fails, while SSH to the public address keeps working. "Open SSH to the VPN", set on each node, accepts SSH from the VPN users. The module finds the port of sshd among the ports the node firewall opens: it keeps those that answer with an SSH greeting, 22/tcp if none does. A port moved later is applied at the next save of the settings.
 
+### All the traffic through the hub
+
+With `full_tunnel` on, the `client-connect` hook pushes these lines to every session:
+
+```
+redirect-gateway def1 ipv6
+ifconfig-ipv6 fdc8:5e1b:7d30::2/64 fdc8:5e1b:7d30::1
+block-ipv6
+```
+
+The hub routes IPv4 only. These lines send the IPv6 traffic of the client into the tunnel too, where the client drops it. Without them, IPv6 would leave outside the VPN. The IPv6 address is the same private one for every client: nothing is ever routed to it, it only holds the routes. The server has no IPv6 pool. A name with both an IPv4 and an IPv6 address opens over IPv4: the IPv6 route goes through the tunnel, so the source would be the private tunnel address, and the system resolver puts IPv4 first.
+
+What happens to an IPv6 packet:
+
+- OpenVPN 2.5 to 2.7: it enters the tunnel and the client drops it at once.
+- OpenVPN 2.4 does not know `block-ipv6`: the packet reaches the hub, which drops it. The client waits, nothing leaks.
+- A client with IPv6 turned off on Linux refuses the session: `Linux can't add IPv6 to interface tun0`. The hub cannot detect it. The user adds `--pull-filter ignore ifconfig-ipv6`, and removes it if IPv6 is turned on again: without the tunnel address, the client sets no IPv6 route and IPv6 leaves outside the tunnel.
+- NetworkManager: not tested.
+
+A Windows client also gets `block-outside-dns`, so Windows cannot ask its other resolvers. The hook reads the platform the client sends, `IV_PLAT`. Only `win` gets the option: other systems log an option error. A client that sends no platform does not get it, and the hook logs one line with the account name. That client may leak DNS.
+
+With `full_tunnel` off, the pushed lines are the same as before this option existed.
+
+`get-configuration` returns `exit_state`:
+
+- `off`: `full_tunnel` is off, or the instance is a node of a hub.
+- `open`: the exit rules are loaded.
+- `closed`: the hub could not load the exit rules. The users reach the nodes, not the Internet.
+- `unknown`: the server is stopped, or its rules are not loaded yet.
+
+It reads `ovpn-firewall status` in the user server, which changes no rule.
+
+### Reconnect after an outage
+
+A client keeps its tun during a reconnect (`persist-tun`). With all the traffic in the tunnel, a new DNS query for the host of the server would go into the dead tunnel, and the client would never come back. So with `full_tunnel` on, the profile also holds `preresolve`: the client resolves the host before it connects, and keeps that address. The line is in the single profile and in both profiles of the zip.
+
+`preresolve` is left out with `full_tunnel` off. A split tunnel client then follows a hub that gets a new address. With `preresolve`, a client must be restarted by hand after the hub moves to another address.
+
+A profile made while `full_tunnel` was off has no `preresolve`: it needs a new download. NetworkManager ignores `preresolve`. With a host name in the profile, it may stay stuck after a long outage: turn the VPN off and on.
+
+### Stable VPN addresses
+
+The user server saves the VPN address of each account in `/etc/openvpn/ipp.txt`, every 30 seconds and when it stops. An account gets the same address after a restart of the hub. NetworkManager loses its tunnel routes when a reconnect brings another address, and then sends the traffic outside the tunnel. This is on with `full_tunnel` off too.
+
+OpenVPN treats the file as a suggestion:
+
+- An address first given in the last 30 seconds before a crash can be lost.
+- Another account that connects first takes a free address, not a known one.
+- When all the addresses are known, the one released first is given again. Use a network larger than the number of accounts.
+- A removed account keeps its line until the address is needed.
+- Lines out of a new network are ignored.
+
+The file lives in the volume of the server, so it follows a restart, an update, a backup, a clone and a move. No right or filter may rely on it: the hooks get the real address of the session.
+
 ## Keeping an app for the VPN clients
 
 The hub does no NAT toward the nodes and Traefik runs on the host network, so it sees the real VPN address of the client, for example `10.8.0.2`. An HTTP route with "Allow access from" set to the VPN network then accepts the VPN clients only.
