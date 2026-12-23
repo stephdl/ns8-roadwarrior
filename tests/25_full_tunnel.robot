@@ -108,6 +108,8 @@ Check if the users stay connected while the hub changes
     ${csr} =    Execute Command    openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes -keyout /dev/null -subj /CN=${FAKE_UUID} 2>/dev/null | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))'
     Run module action    add-spoke    {"module_id": "${FAKE_NODE}", "csr": ${csr}}
     Run module action    remove-spoke    {"module_id": "${FAKE_NODE}"}
+    ${output} =    In client    ${EXIT_CHECK}
+    Should Contain    ${output}    EXIT_OPEN    the exit closed after add-spoke and remove-spoke
     ${traefik} =    Execute Command    redis-cli get node/${node_id}/default_instance/traefik
     Set Test Variable    ${traefik}
     # The handler may read the routes before Traefik loads the new one: only its end is awaited, not the name
@@ -115,6 +117,8 @@ Check if the users stay connected while the hub changes
     Run task    module/${traefik}/set-route
     ...    {"instance": "rwci-exit", "url": "http://127.0.0.1:9", "host": "${ROUTE_HOST}", "lets_encrypt": false, "http2https": false}
     Wait Until Keyword Succeeds    30s    2s    Hosts-changed handler completed since    ${route_since}
+    ${output} =    In client    ${EXIT_CHECK}
+    Should Contain    ${output}    EXIT_OPEN    the exit closed after the hosts-changed event
     Execute Command    runagent -m ${module_id} systemctl --user restart openvpn-s2s
     Wait Until Keyword Succeeds    60s    3s    Link of the hub node since
     Client stayed connected
