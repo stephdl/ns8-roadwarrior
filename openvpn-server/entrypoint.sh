@@ -58,6 +58,8 @@ script-security 2
 # Pushes the routes and the domains of /run/ovpn/push.json: a change needs no restart
 client-connect /usr/local/bin/ovpn-connect
 client-disconnect "/usr/local/bin/ovpn-history disconnect"
+# NetworkManager loses its tunnel routes when a reconnect brings another address
+ifconfig-pool-persist /etc/openvpn/ipp.txt 30
 management /etc/openvpn/run/mgmt.sock unix
 status /etc/openvpn/run/status.log 30
 keepalive 10 60
