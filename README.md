@@ -15,12 +15,14 @@ flowchart LR
         H -- "cluster VPN" --> N1
         H -- "cluster VPN" --> N2
     end
-    U -. "Internet and LAN<br/>stay outside the tunnel" .-> I[Internet]
+    U -. "Internet and LAN<br/>outside the tunnel,<br/>unless full_tunnel" .-> I[Internet]
+    H -. "with full_tunnel" .-> I
 ```
 
 The users connect to one node, the hub. The other nodes join the hub and are reached the same
-way. Only the cluster goes through the tunnel: the Internet and the home network of the user stay
-outside.
+way. By default only the cluster goes through the tunnel: the Internet and the home network of the
+user stay outside. With `full_tunnel` on, the Internet traffic of the users also goes through the
+hub and leaves with the address of the hub node.
 
 Each account gets a certificate in a `.ovpn` profile. In password mode the user also types the
 password of the user domain, and a code from an authenticator app when the account has one.
@@ -56,7 +58,12 @@ download its profile and give it to the user with the [user guide](docs/user-gui
 
 - One instance per node. Its users connect to one hub per VPN.
 - The VPN reaches the nodes only, not the LAN behind them nor the Internet, unless `full_tunnel` is on.
-- IPv4 only.
+- IPv4 only. With `full_tunnel` on, the clients refuse IPv6, so it does not leave outside the
+  tunnel.
+- With `full_tunnel` on, the users need a new profile to come back by themselves after a long
+  outage. Windows, macOS and phones are not tested with it, NetworkManager only in a container.
+- A NetworkManager session open while `full_tunnel` changes loses its tunnel routes: the user
+  turns the VPN off and on.
 - `host`, `port`, `network` and `auth_mode` cannot change while accounts exist.
 - The authenticator is set up by the administrator, with the user, from the Accounts page.
 - In certificate mode the profile alone gives access. Send it through a safe channel.

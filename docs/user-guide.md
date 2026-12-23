@@ -2,7 +2,8 @@
 
 This guide is for the people who use the VPN to reach the apps of their company from home or on
 the road. Your administrator gives you a `.ovpn` file, like `john@vpn.example.org.ovpn`, and tells
-you if you also need your password and an authenticator app.
+you if you also need your password and an authenticator app. They also tell you if all your
+traffic goes through the VPN.
 
 ## What the VPN does
 
@@ -12,8 +13,23 @@ flowchart LR
     L -- "as usual, outside the VPN" --> I["Internet, your home network"]
 ```
 
-The VPN carries only the traffic to the company servers. Your web browsing, your printer and the
+By default, the VPN carries only the traffic to the company servers. Your web browsing, your printer and the
 rest of your home network stay outside the tunnel, as without the VPN.
+
+Your administrator can also send all your traffic through the VPN. Your web browsing then leaves
+from the company server, and your DNS queries go to the company resolver. The `openvpn` command on
+Linux needs one more option for the DNS, see below. Sites that only have an IPv6 address do not
+open, and sites with both open over IPv4. Your printer and your home network stay outside the
+tunnel.
+
+When your administrator turns this on or off:
+
+- download your profile again;
+- on Linux with NetworkManager, change the `never-default` option as shown below, then turn the
+  VPN off and on. Else your traffic leaves outside the VPN.
+
+With all your traffic in the VPN, these were not tested: Windows, macOS, phones and tablets.
+NetworkManager was not tested on a real desktop. Tell your administrator if a site or a company app does not open.
 
 The `.ovpn` file is your key. Keep it private, do not send it by email to anyone. If you lose the
 computer that holds it, tell your administrator: they will block it and give you a new one.
@@ -54,8 +70,8 @@ Import the file:
 nmcli connection import type openvpn file john@vpn.example.org.ovpn
 ```
 
-Then tell NetworkManager to send only the company traffic into the VPN. Without this, it sends
-everything there and you lose the Internet:
+If only the company traffic goes through the VPN, tell NetworkManager to keep the rest outside.
+Without this, it sends everything into the VPN and you lose the Internet:
 
 ```sh
 nmcli connection modify "john@vpn.example.org" ipv4.never-default yes ipv6.never-default yes
@@ -64,11 +80,22 @@ nmcli connection modify "john@vpn.example.org" ipv4.never-default yes ipv6.never
 In the graphical settings, the same option is **Use this connection only for resources on its
 network**, in the IPv4 and IPv6 tabs of the connection.
 
+If all your traffic goes through the VPN, do not set this option. If you set it before, remove it,
+or your traffic leaves outside the VPN. When your administrator turns it off again, set it again:
+
+```sh
+nmcli connection modify "john@vpn.example.org" ipv4.never-default no ipv6.never-default no
+```
+
 Connect from the network menu of the desktop, or with:
 
 ```sh
 nmcli connection up "john@vpn.example.org" --ask
 ```
+
+After your administrator changes the setting, NetworkManager shows the VPN as connected, but the
+company apps do not open and your traffic leaves outside the VPN. After a long outage of the VPN
+server, it may also stay connected with nothing working. In both cases, turn the VPN off and on.
 
 If the GNOME settings refuse the file, ask your administrator for the archive. It holds the same
 profile with the keys as separate files: import `john@vpn.example.org-separate-files.ovpn`,
@@ -85,6 +112,21 @@ sudo openvpn --config john@vpn.example.org.ovpn --script-security 2 \
 ```
 
 Stop the VPN with Ctrl+C.
+
+If all your traffic goes through the VPN, also add `--dhcp-option DOMAIN-ROUTE .` to the command.
+Without it, systemd-resolved may still ask your other resolvers.
+
+If IPv6 is turned off on your Linux system, the command stops with `Linux can't add IPv6 to
+interface tun0` when all your traffic goes through the VPN. Add this option to the command:
+
+```sh
+--pull-filter ignore ifconfig-ipv6
+```
+
+Remove this option if you turn IPv6 on again: with it, your IPv6 traffic leaves outside the VPN.
+
+After a long outage of the VPN server, the command reconnects by itself. With all your traffic in
+the VPN, this needs a profile downloaded after your administrator turned the option on.
 
 ### macOS
 
@@ -166,7 +208,11 @@ not use the VPN DNS. Then:
 | The client never connects, it retries | Check your Internet. Your network may block UDP: try another one, or tell your administrator |
 | Authentication failed | Check your user name and password. Your account may be disabled: ask your administrator |
 | The code is refused | Check the time of your phone: it must be on time. Use a new code, each one works once |
-| Connected, but no Internet | On Linux, set the option of NetworkManager above |
+| Connected, but no Internet | On Linux, if only the company traffic goes through the VPN, set the option of NetworkManager above |
+| Connected, but the traffic leaves outside the VPN | On Linux, if all your traffic goes through the VPN, remove the option of NetworkManager above |
+| After a change of the setting, the web works but the company apps do not open | Your traffic leaves outside the VPN. Turn the VPN off and on |
+| After an outage, nothing works | Turn the VPN off and on. With all the traffic in the VPN, download your profile again |
+| `Linux can't add IPv6 to interface tun0` | IPv6 is turned off on your system: add the option of the openvpn command above |
 | Connected, but the app does not open | Follow the checks above |
 
 Give your administrator the time of the failure: they see the reason in your login history.

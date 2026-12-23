@@ -104,6 +104,11 @@ verify-x509-name server name
 data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
 verb 3
 EOF
+    # A kept tun sends the DNS query of a reconnect into the dead tunnel.
+    # Only with the exit on: it would keep a split tunnel client on an old hub address.
+    if [ "${OVPN_FULL_TUNNEL:-}" = "True" ]; then
+        echo "preresolve"
+    fi
     if [ "${AUTH_MODE}" = "certificate_password" ]; then
         echo "auth-user-pass"
         echo "auth-nocache"

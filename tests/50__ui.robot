@@ -23,6 +23,7 @@ Take screenshots
     Take Screenshot    filename=${OUTPUT DIR}/browser/screenshot/3._Sessions.png
     Go To    https://${NODE_ADDR}/cluster-admin/#/apps/${module_id}?page=settings
     Wait For Elements State    iframe >>> h2 >> text="Settings"    visible    timeout=10s
+    Wait For Elements State    iframe >>> text=Send all the traffic through the hub    visible    timeout=10s
     Sleep    5s
     Take Screenshot    filename=${OUTPUT DIR}/browser/screenshot/4._Settings.png
     Close Browser

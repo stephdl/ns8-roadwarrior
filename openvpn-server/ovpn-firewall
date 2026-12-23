@@ -10,6 +10,8 @@
 # The base lets a user open a connection to a node, and nothing else: users never reach
 # each other, and a node never opens a connection to a user.
 # The exit, with OVPN_FULL_TUNNEL on, lets a user reach the Internet from the hub node.
+#   ovpn-firewall           load the rules
+#   ovpn-firewall status    print the state of the exit: open, closed or unknown
 # Each part is one nft transaction: a failed exit never removes the access to the nodes.
 
 set -u
@@ -20,6 +22,17 @@ TABLE="inet roadwarrior"
 log() {
     echo "ovpn-firewall: $*" >&2
 }
+
+if [ "${1:-}" = "status" ]; then
+    if ! rules=$(nft list chain inet roadwarrior exit 2>/dev/null); then
+        echo unknown
+    elif echo "${rules}" | grep -q 'exit_accepted.* accept'; then
+        echo open
+    else
+        echo closed
+    fi
+    exit 0
+fi
 
 for file in server.env s2s.env firewall.env; do
     if [ -r "${RUN_DIR}/${file}" ]; then

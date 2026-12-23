@@ -18,14 +18,20 @@ import sys
 from ovpn_common import is_disabled
 
 PUSH_JSON = "/run/ovpn/push.json"
+# Same private address for every client: nothing is ever routed to it, it only holds the IPv6 routes
+IPV6_SINK = "fdc8:5e1b:7d30::2/64 fdc8:5e1b:7d30::1"
 
 
-def push_lines(push):
+def push_lines(push, platform=None):
     # The routes stay with the full tunnel: a DC address can overlap the home network of the user
     lines = [f'push "route {route.replace("/", " ")}"' for route in push.get("routes", [])]
     full_tunnel = push.get("full_tunnel") is True
     if full_tunnel:
-        lines.append('push "redirect-gateway def1"')
+        # The hub routes IPv4 only: IPv6 goes into the tunnel and the client drops it, or it would leave outside
+        lines += ['push "redirect-gateway def1 ipv6"', f'push "ifconfig-ipv6 {IPV6_SINK}"', 'push "block-ipv6"']
+        # Only Windows knows this option: the others log an option error
+        if platform == "win":
+            lines.append('push "block-outside-dns"')
     dns = push["dns_server"]
     domains = " ".join(push.get("domains", []))
     # Clients before 2.6 send every query to the VPN resolver, 2.6 and later only the listed domains
@@ -48,10 +54,16 @@ if is_disabled(name):
     subprocess.run(["/usr/local/bin/ovpn-history", "refused", name, "account_disabled"], check=False)
     sys.exit(1)
 
+platform = os.environ.get("IV_PLAT", "")
+
 # OpenVPN passes the file of the options for this session as the argument
 try:
     with open(PUSH_JSON) as f:
-        options = push_lines(json.load(f))
+        push = json.load(f)
+    if push.get("full_tunnel") is True and not platform:
+        print(f"ovpn-connect: {name!r} sends no platform, no block-outside-dns pushed: a Windows client may leak DNS",
+              file=sys.stderr, flush=True)
+    options = push_lines(push, platform)
     with open(sys.argv[1], "w") as f:
         f.write(options)
 except IndexError:
