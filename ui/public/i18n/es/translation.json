@@ -309,7 +309,11 @@
     "network_title": "Dirección y red",
     "security_title": "Seguridad de la conexión",
     "reach_node_title": "En este nodo",
-    "reach_hub_title": "A través del hub"
+    "reach_hub_title": "A través del hub",
+    "require_post_quantum": "Exigir intercambio de claves poscuántico",
+    "require_post_quantum_tooltip": "Protege el tráfico grabado hoy frente a un futuro ordenador cuántico. Al cambiar esta opción se cierran una vez todas las sesiones de la VPN. Los usuarios conservan su perfil.",
+    "require_post_quantum_warning_title": "Las aplicaciones VPN antiguas ya no pueden conectarse",
+    "require_post_quantum_warning_description": "Se rechazan las aplicaciones compiladas con una versión de OpenSSL anterior a la 3.5, por ejemplo en Debian 12 o Ubuntu 24.04. La aplicación no da ningún motivo útil, como mucho \"TLS handshake failed\". Avise a los usuarios antes de guardar."
   },
   "sessions": {
     "title": "Sesiones",

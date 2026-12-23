@@ -309,7 +309,11 @@
     "network_title": "Address and network",
     "security_title": "Connection security",
     "reach_node_title": "On this node",
-    "reach_hub_title": "Through the hub"
+    "reach_hub_title": "Through the hub",
+    "require_post_quantum": "Require post-quantum key exchange",
+    "require_post_quantum_tooltip": "Protects the traffic recorded today from a future quantum computer. Changing this option closes every VPN session once. The users keep their profile.",
+    "require_post_quantum_warning_title": "Older VPN apps can no longer connect",
+    "require_post_quantum_warning_description": "Apps built with OpenSSL older than 3.5 are refused, for example on Debian 12 or Ubuntu 24.04. The app gives no useful reason, at most \"TLS handshake failed\". Warn the users before you save."
   },
   "sessions": {
     "title": "Sessions",

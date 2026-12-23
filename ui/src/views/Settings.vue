@@ -265,6 +265,33 @@
                     }}</template>
                   </NsToggle>
                 </template>
+                <NsToggle
+                  value="requirePostQuantum"
+                  :label="$t('settings.require_post_quantum')"
+                  v-model="requirePostQuantum"
+                  :disabled="stillLoading"
+                  class="mg-bottom"
+                >
+                  <template #tooltip>
+                    {{ $t("settings.require_post_quantum_tooltip") }}
+                  </template>
+                  <template slot="text-left">{{
+                    $t("settings.disabled")
+                  }}</template>
+                  <template slot="text-right">{{
+                    $t("settings.enabled")
+                  }}</template>
+                </NsToggle>
+                <NsInlineNotification
+                  v-if="requirePostQuantum"
+                  kind="warning"
+                  :title="$t('settings.require_post_quantum_warning_title')"
+                  :description="
+                    $t('settings.require_post_quantum_warning_description')
+                  "
+                  :showCloseButton="false"
+                  class="maxwidth"
+                />
               </div>
             </cv-tile>
           </template>
@@ -428,7 +455,11 @@
                 <NsInlineNotification
                   v-if="lanNetworksChanged"
                   kind="info"
-                  :title="$t('settings.lan_change_title')"
+                  :title="
+                    requirePostQuantumChanged
+                      ? $t('settings.full_tunnel_change_title')
+                      : $t('settings.lan_change_title')
+                  "
                   :description="
                     savedLanNetworks.length
                       ? $t('settings.lan_change_description')
@@ -542,6 +573,9 @@ export default {
       fullTunnel: false,
       // The warning and the error follow the saved value, not the toggle being edited
       savedFullTunnel: false,
+      requirePostQuantum: false,
+      // The notes about a change compare with the saved value, not the switch being edited
+      savedRequirePostQuantum: false,
       exitState: "unknown",
       lanAccess: false,
       // The text keeps the list saved on the hub, even when the access is off
@@ -599,6 +633,14 @@ export default {
         this.fullTunnel !== this.savedFullTunnel
       );
     },
+    // Turning the switch on or off closes every session once
+    requirePostQuantumChanged() {
+      return (
+        this.configured &&
+        this.savedMode === "hub" &&
+        this.requirePostQuantum !== this.savedRequirePostQuantum
+      );
+    },
     exitClosed() {
       return (
         this.savedMode === "hub" &&
@@ -618,6 +660,7 @@ export default {
       );
     },
     // A full tunnel change closes every session, so its warning alone tells the whole story.
+    // A post-quantum change closes them too but says nothing on the networks: keep the note, change its title
     // An empty text cannot be saved, so it announces nothing
     lanNetworksChanged() {
       return (
@@ -842,6 +885,9 @@ export default {
       this.exposeSsh = config.expose_ssh;
       this.fullTunnel = config.full_tunnel || false;
       this.savedFullTunnel = this.fullTunnel;
+      // An older backend, or a node of a hub, sends none: read it as off
+      this.requirePostQuantum = config.require_post_quantum || false;
+      this.savedRequirePostQuantum = this.requirePostQuantum;
       // An older backend sends no state: read it as not known yet
       this.exitState = config.exit_state || "unknown";
       // An older backend sends no list and no state: read them as empty and off
@@ -950,6 +996,7 @@ export default {
         expose_samba: this.exposeSamba,
         expose_ssh: this.exposeSsh,
         full_tunnel: this.fullTunnel,
+        require_post_quantum: this.requirePostQuantum,
         lan_access: this.lanAccess,
         // An empty list here would erase the list kept on the hub
         ...(this.lanAccess ? { lan_networks: this.lanNetworkList } : {}),

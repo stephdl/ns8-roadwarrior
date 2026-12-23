@@ -45,6 +45,7 @@ else:
         "expose_samba": om.is_true(conf["OVPN_EXPOSE_SAMBA"]),
         "expose_ssh": om.is_true(conf["OVPN_EXPOSE_SSH"]),
         "full_tunnel": om.is_true(conf["OVPN_FULL_TUNNEL"]),
+        "require_post_quantum": om.is_true(conf["OVPN_REQUIRE_POST_QUANTUM"]),
         # No lan_access nor lan_networks: the saved ones stay, and lan_networks() is [] when off
     }
 # Errors an original instance on the same node causes, and that its removal clears:

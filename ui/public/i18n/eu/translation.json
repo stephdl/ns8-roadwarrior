@@ -309,7 +309,11 @@
     "network_title": "Helbidea eta sarea",
     "security_title": "Konexioaren segurtasuna",
     "reach_node_title": "Nodo honetan",
-    "reach_hub_title": "Hub-aren bidez"
+    "reach_hub_title": "Hub-aren bidez",
+    "require_post_quantum": "Eskatu gako-trukaketa postkuantikoa",
+    "require_post_quantum_tooltip": "Gaur grabatutako trafikoa etorkizuneko ordenagailu kuantiko batengandik babesten du. Aukera hau aldatzean, VPN saio guztiak behin itxiko dira. Erabiltzaileek beren profila mantentzen dute.",
+    "require_post_quantum_warning_title": "VPN aplikazio zaharrek ezin dute jada konektatu",
+    "require_post_quantum_warning_description": "OpenSSL 3.5 baino zaharragoarekin eraikitako aplikazioak baztertu egiten dira, adibidez Debian 12 edo Ubuntu 24.04 sistemetan. Aplikazioak ez du arrazoi erabilgarririk ematen, gehienez \"TLS handshake failed\". Abisatu erabiltzaileei gorde aurretik."
   },
   "sessions": {
     "title": "Saioak",

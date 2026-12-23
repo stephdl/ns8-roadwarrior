@@ -119,6 +119,10 @@ EOF
 - `full_tunnel`: on a hub only, send all the traffic of the users through the hub to the Internet.
   The Settings page calls it **Send all the traffic through the hub**. A request without it keeps
   the saved value. See [All the traffic through the hub](#all-the-traffic-through-the-hub).
+- `require_post_quantum`: on a hub only, accept only the VPN apps that offer the post-quantum key
+  exchange. Off by default. The Settings page calls it **Require post-quantum key exchange**, in
+  the section **Connection security**. A request without it keeps the saved value. See
+  [Require the post-quantum key exchange](#require-the-post-quantum-key-exchange).
 - `lan_access`: on a hub only, open the networks of `lan_networks` to the users. `false` closes
   them and keeps the list. `true` needs a list, sent or saved. A request without it keeps the
   saved value. The Settings page calls it **Open the local network of the hub to the VPN**. See
@@ -127,7 +131,8 @@ EOF
   like `["192.168.1.0/24"]`. A single address is saved as a /32. Empty by default. A request
   without it keeps the saved list. The Settings page calls it **Networks or addresses to open**.
 
-A request without a field: `full_tunnel`, `lan_access` and `lan_networks` keep their saved value.
+A request without a field: `full_tunnel`, `require_post_quantum`, `lan_access` and `lan_networks` keep
+their saved value.
 `totp_required`, `expose_samba` and `expose_ssh` become false. `user_domain` is required with
 `certificate_password`: without it the request fails with `user_domain_required`.
 
@@ -142,6 +147,39 @@ What the VPN users reach on a node:
 
 The SSH port is the one where sshd answers among the ports the node firewall opens. The module
 checks it at each save: after you move sshd, save the settings again.
+
+### Require the post-quantum key exchange
+
+By default the users connect with the best key exchange their app knows. A recent app uses
+`X25519MLKEM768`, which a future quantum computer cannot break. An older app uses `X25519`, and
+the traffic it records today could be read later.
+
+Turn on **Require post-quantum key exchange**, in the section **Connection security** of the
+Settings page. The user server then refuses two kinds of client: an app that does not offer
+`X25519MLKEM768`, and an app limited to TLS 1.2. Apps built with OpenSSL older than 3.5 are in
+this case, for example the ones of Debian 12 or Ubuntu 24.04. The refused app shows no useful
+reason, at most `TLS handshake failed`. Tell the users before you turn it on.
+
+The change restarts the hub. Every session and the link of the nodes drop once, then come back.
+An older app cannot come back. The users keep their profile: do not send a new one. A save that
+does not change the switch restarts nothing. Turning it off lets every app connect again.
+
+Before you turn it on, list the connections that would be cut. Run this command on the hub node:
+
+```sh
+journalctl -t openvpn-server -g "key agreement" | grep -v "key agreement: X25519MLKEM768"
+```
+
+The refused clients are not in its output, because they never finish the handshake. Look for them
+after the change, in the same journal:
+
+```sh
+journalctl -t openvpn-server -g "no suitable key share|no shared cipher"
+```
+
+`no suitable key share` is an app limited to X25519. `no shared cipher` is an app limited to
+TLS 1.2. The link of the nodes always requires the post-quantum exchange, with or without this
+switch.
 
 ### A domain controller on the hub node
 
@@ -656,6 +694,12 @@ Linux with NetworkManager and a host name in the profile, the VPN is stuck. Turn
 A Linux user of the `openvpn` command cannot connect after `full_tunnel` was turned on, with
 `Linux can't add IPv6 to interface tun0`: IPv6 is turned off on that system. The user adds the
 option of the [user guide](user-guide.md#linux-with-the-openvpn-command).
+
+A user cannot connect after **Require post-quantum key exchange** was turned on, with
+`TLS handshake failed` in the app: the app may be too old, or the network may block the VPN. The
+journal of the hub holds `no suitable key share` or `no shared cipher` for an app that is too old.
+Then the user updates the app, or you turn the switch off. Without these lines, look at the
+network and at the server first. See [Require the post-quantum key exchange](#require-the-post-quantum-key-exchange).
 
 A node shows its link down on the Nodes page: check that the hub runs and that the cluster VPN
 between both nodes works.
