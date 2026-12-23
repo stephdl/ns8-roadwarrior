@@ -44,6 +44,8 @@ Check if an expired password account is refused, its session token included
     ${end} =    End time in    30
     ${end_seconds} =    Seconds of    ${end}
     Set end date    rwci    ${end}
+    # The end date cuts the older session tokens, to the second: a login in that second gets a dead token
+    Sleep    2s
     Connect kept client    rwci-ping    rwci '${USER_PASSWORD}'
     ${now} =    Node time
     Should Be True    ${now} < ${end_seconds}    the client connected after the end, give it more time
