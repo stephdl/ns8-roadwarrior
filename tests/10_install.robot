@@ -101,7 +101,7 @@ Check if invalid LAN networks are refused
     ...    10.66.0.128/25    lan_network_overlap
     ...    10.66.1.0/24    lan_network_overlap
     ...    ${cluster_net}    lan_network_overlap
-        ${config} =    Configuration    certificate    lan_networks=["192.168.77.0/24", "${network}"]
+        ${config} =    Configuration    certificate    lan_networks=["192.168.141.0/24", "${network}"]
         ${error} =    LAN validation error of    ${config}
         Should Be Equal    ${error}[error]    ${expected}    ${network}
         Should Be Equal    ${error}[value]    ${network}    the error must name the bad entry

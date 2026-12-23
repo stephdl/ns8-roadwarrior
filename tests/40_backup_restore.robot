@@ -3,7 +3,7 @@ Documentation    Backup and in place restore keep the PKI and the accounts
 Resource    roadwarrior.resource
 
 *** Variables ***
-${LAN_NETWORK}    192.168.77.0/24
+${LAN_NETWORK}    192.168.141.0/24
 
 *** Test Cases ***
 Turn on the full tunnel and list a LAN before the backup
