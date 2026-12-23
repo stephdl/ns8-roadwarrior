@@ -11,9 +11,29 @@ import ovpn_module as om
 
 request = json.load(sys.stdin)
 name = request.get("name", "")
+start = request.get("from")
+end = request.get("to")
+public_key = request.get("public_key")
+# 0 is a valid time, so the bounds are tested against None
+if start is not None and end is not None and start >= end:
+    om.fail_validation("from", start, "invalid_period")
+# A bad key must be refused before the slow read
+if public_key is not None:
+    om.load_public_key(public_key)
+
 events = []
 if om.server_running():
-    proc = om.podman_exec("ovpn-history", "list", *([name] if name else []), check=False)
-    if proc.returncode == 0:
-        events = json.loads(proc.stdout)
-json.dump({"name": name, "events": events}, fp=sys.stdout)
+    # A failed read fails the action: an empty list would pass for a history without events
+    proc = om.podman_exec("ovpn-history", "list", *([name] if name else []))
+    events = json.loads(proc.stdout)
+elif public_key is not None:
+    om.fail_validation("name", "", "server_not_running")
+if start is not None or end is not None:
+    events = [e for e in events
+              if (start is None or e["time"] >= start) and (end is None or e["time"] < end)]
+
+try:
+    result = om.seal({"name": name, "events": events}, public_key, compress=True)
+except om.SealTooLarge:
+    om.fail_validation("from", start if start is not None else "", "history_too_large")
+json.dump(result, fp=sys.stdout)

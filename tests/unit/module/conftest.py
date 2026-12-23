@@ -3,8 +3,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
+import io
+import json
 import os
 import pathlib
+import runpy
 import socket
 import sys
 
@@ -44,3 +47,40 @@ def om(tmp_path, monkeypatch):
     yield ovpn_module
     # A real action frees the lock when its process ends
     ovpn_module.unlock_state()
+
+
+class StepResult:
+    def __init__(self, code, stdout, statuses):
+        self.code = code
+        self.stdout = stdout
+        self.statuses = statuses
+
+    @property
+    def output(self):
+        return json.loads(self.stdout)
+
+
+@pytest.fixture
+def step(om, monkeypatch):
+    """Run an action step with a JSON request on stdin. Return its exit code, output and status.
+
+    An exception the step does not catch goes up to the test, as a failed action does.
+    """
+    statuses = []
+    monkeypatch.setattr(om.agent, "set_status", statuses.append)
+
+    def run(action, name, request):
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(request)))
+        out = io.StringIO()
+        monkeypatch.setattr(sys, "stdout", out)
+        code = 0
+        try:
+            runpy.run_path(str(ROOT / "imageroot/actions" / action / name), run_name="__main__")
+        except SystemExit as exc:
+            code = exc.code or 0
+        finally:
+            # The next step of the action starts a new process, so it takes a new lock
+            om.unlock_state()
+        return StepResult(code, out.getvalue(), statuses)
+
+    return run

@@ -7,7 +7,16 @@
         {
             "name": "alice"
         },
-        {}
+        {},
+        {
+            "from": 1767225600,
+            "to": 1769904000
+        },
+        {
+            "name": "alice",
+            "from": 1767225600,
+            "public_key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA..."
+        }
     ],
     "type": "object",
     "required": [],
@@ -15,6 +24,21 @@
         "name": {
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "from": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "First second of the period, in seconds since 1970. An event at this time is returned"
+        },
+        "to": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "End of the period, in seconds since 1970. An event at this time is not returned. It must be above from"
+        },
+        "public_key": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "Base64 SPKI RSA-OAEP key of the browser: the output is gzipped and encrypted for it"
         }
     }
 }
