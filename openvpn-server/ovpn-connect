@@ -50,9 +50,24 @@ def lan_routes(push, trusted_ip, name=""):
     return routes
 
 
+def node_routes(push, trusted_ip, name=""):
+    """Routes to the nodes and the DCs for this session, without a DC that is also the address of the server."""
+    office = any(contains(net, trusted_ip) for net in PRIVATE)
+    server_routes = [f"{addr}/255.255.255.255" for addr in push.get("hub_addresses", [])]
+    routes = []
+    for route in push.get("routes", []):
+        # Even with the full tunnel: this /32 equals the host route of the client to its server, and wins
+        if office and route in server_routes:
+            reason = f"the user comes from the private address {trusted_ip} and the server is this address"
+            print(f"ovpn-connect: route {route} not pushed to {name!r}: {reason}", file=sys.stderr, flush=True)
+        else:
+            routes.append(route.replace("/", " "))
+    return routes
+
+
 def push_lines(push, platform=None, trusted_ip="", name=""):
     # The routes stay with the full tunnel: a DC address can overlap the home network of the user
-    lines = [f'push "route {route.replace("/", " ")}"' for route in push.get("routes", [])]
+    lines = [f'push "route {route}"' for route in node_routes(push, trusted_ip, name)]
     lines += [f'push "route {route}"' for route in lan_routes(push, trusted_ip, name)]
     full_tunnel = push.get("full_tunnel") is True
     if full_tunnel:

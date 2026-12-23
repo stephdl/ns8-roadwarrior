@@ -805,6 +805,8 @@ def write_server_runtime(rdb, skip_module=""):
         "FW_CLUSTER_NETWORK": cluster_net,
         "FW_VPN_NETWORK": net.with_prefixlen,
         "FW_LAN_NETWORKS": "" if blockers else " ".join(lan),
+        "FW_DC_TCP_PORTS": " ".join(p.split("/")[0] for p in SAMBA_PORTS if p.endswith("/tcp")),
+        "FW_DC_UDP_PORTS": " ".join(p.split("/")[0] for p in SAMBA_PORTS if p.endswith("/udp")),
     }))
 
     server_env = {

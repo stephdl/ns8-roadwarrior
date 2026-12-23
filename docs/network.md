@@ -118,7 +118,28 @@ The zone of the node never forwards, and a rootless module cannot add a firewall
 
 The exit refuses the addresses of the hub node, read at each start, each save and each event: an address added later is refused only from then on, and a save of the settings applies it at once. The gateway and the neighbours of the node are refused only when they are on a private network.
 
-SSH of a node is rejected from the VPN by default. A shared Samba DC gets a route to its address, which is often the LAN address of the node. SSH to that address then enters the VPN and fails, while SSH to the public address keeps working. "Open SSH to the VPN", set on each node, accepts SSH from the VPN users. The module finds the port of sshd among the ports the node firewall opens: it keeps those that answer with an SSH greeting, 22/tcp if none does. A port moved later is applied at the next save of the settings.
+SSH of a node is rejected from the VPN by default. A shared Samba DC gets a route to its address, which is often the LAN address of the node. SSH to that address then enters the VPN and fails, while SSH to the public address keeps working. "Open SSH to the VPN", set on each node, accepts SSH from the VPN users. It does not open SSH on the address of a DC that the hub pod holds, see [A Samba DC on an address of the hub node](#a-samba-dc-on-an-address-of-the-hub-node). The module finds the port of sshd among the ports the node firewall opens: it keeps those that answer with an SSH greeting, 22/tcp if none does. A port moved later is applied at the next save of the settings.
+
+### A Samba DC on an address of the hub node
+
+The hub pod runs with pasta. pasta copies into the pod every address of the main card of the node. A DC on one of these addresses, the main address or a second one, is then local to the pod: the pod takes its traffic as its own and never passes it to the node. A DC on another card, or on another node, is not in the pod and takes its link route as before. Its address then opens what the zone of the node opens: the Samba ports, 80 and 443 with cluster-admin, 53, and SSH with "Open SSH to the VPN". 9090 and 9100 stay closed.
+
+`ovpn-firewall` finds these DCs: the addresses of `S2S_ROUTES` that `ip -4 addr` shows in the pod. For each one it adds ip rules, so the user goes to the DC through the link:
+
+| Pref | Rule | Role |
+| --- | --- | --- |
+| 50 | to the DC, from `tunrw`: table `main`, a /32 route only | the user goes to the link |
+| 51 | the same from `lo` | the resolver of the pod, and the source check of the replies |
+| 52 | to the DC, from `tunrw`: unreachable | no link route, no way out |
+| 100 | table `local`, moved from pref 0 | the rules above must come first |
+
+With no such DC, the pod keeps the default rules 0, 32766 and 32767.
+
+The forward chain filters this DC before the rule that accepts the link. Toward the link it accepts the Samba ports and ping. It rejects the rest: SSH, cluster-admin on 80 and 443, 9090, 9100. The list comes from `FW_DC_TCP_PORTS` and `FW_DC_UDP_PORTS` in `firewall.env`, the Samba ports of the module. The DC sees the VPN address of the user. The DC rules come before the `exit` chain, so `node_addrs` never catches the DC, and the masquerade skips the link.
+
+Every step leaves the DC closed, never open. The rules open in the order: filter, 52, 100, remove 0, 51, 50. They close in the order 50, 51, 52, then pref 0 comes back before 100 goes. A rule already right is never removed: the open connections stay. If the base rules fail, no ip rule changes. If an `ip` command fails, the script logs one line and ends with 0: the VPN starts without this DC. The user server and the link server run the script at the same time at the start of the pod: a lock in `/etc/openvpn/run` makes them wait for each other.
+
+The rules follow the DC at each start, save and event. A new `tunrw` takes them again. While the link server is down, the DC is unreachable.
 
 ### All the traffic through the hub
 
@@ -154,7 +175,7 @@ It reads `ovpn-firewall status` in the user server, which changes no rule. It pr
 
 ### Networks behind the hub
 
-The forward chain of the hub pod accepts the link traffic first, as before. Then it jumps to the `exit` chain, in this order:
+The forward chain of the hub pod accepts the link traffic first, as before. A DC on an address of the hub node is filtered just before, see [A Samba DC on an address of the hub node](#a-samba-dc-on-an-address-of-the-hub-node). Then it jumps to the `exit` chain, in this order:
 
 1. replies to the users: drop from `node_addrs` and from the cluster VPN, accept from a listed network, and with `full_tunnel` on from any address outside the private and special ranges. A device of a removed network that keeps sending is dropped at the reload, its conntrack entry does not keep it open
 2. addresses in `node_addrs`: reject
@@ -175,9 +196,12 @@ The paths in the pod:
 | A device behind a second card | default route of the pod | accepted, the node picks the card, the device sees the node address on that card |
 | A DC of a node, in a listed LAN | its /32 on the link beats the LAN route | accepted by the link rule, the DC sees the VPN address |
 | The same DC, link down | the LAN route | rejected, it is in `node_addrs` |
+| A DC of the hub node, link down | pref 52 | unreachable |
 | SSH or 9100 of a node, through its LAN address | the LAN route | rejected, it is in `node_addrs` |
 
 The `client-connect` hook pushes one route per listed network, with `full_tunnel` on or off. It skips a network that holds `trusted_ip`, the address the user connects from. When `trusted_ip` is private and `full_tunnel` is off, it also skips a network that holds an address of `hub_addresses` in `push.json`: the main address of the node, and the host if it is an address. Else the route to the server would enter the tunnel and the VPN would stop. With `full_tunnel` on, the client keeps a host route to its server. The hook logs each skipped route with the account name.
+
+The hook also skips the /32 of a DC when that address is in `hub_addresses` and `trusted_ip` is private: the user is at the office, and the DC is also the server. It does it with `full_tunnel` on too: the pushed /32 equals the host route of the client to its server, and wins. The user then reaches the DC over the LAN. Samba only accepts a private address, so a user on the Internet never uses it as the server address.
 
 The list is not in `server.env`: a change rewrites `push.json` and `firewall.env`, then reloads the rules, with no restart. A removed network is closed before the action ends. A new route comes at the next connection. The routes are pushed even while the LAN is closed: a change of the pushed options makes NetworkManager drop its routes at the next reconnect.
 
@@ -353,7 +377,7 @@ The resolver of the hub answers each app name with the address of the spoke of t
 
 The names come from the real routes of each Traefik, read with `list-routes`. The hosts set of Traefik keeps the name of a route moved to another node, so it would send the users to a node without that route. When a name has a route on two nodes, the node of the hub wins: it is a wrong configuration or a clone in progress, so the hub does not warn about it.
 
-The hub resolves the names again on three events. `hosts-changed` comes from Traefik when its hosts set changes. `module-removed` ends a move, a clone or a restore with replace, which leave the hosts set unchanged: the routes of the removed module are left out, as Traefik may still list them for a moment. `spoke-changed` comes from a node of the hub when its settings are saved or its addresses change: the hub reads again in the environment of the node whether it shares its Samba DC, the only place this is set, and pushes or drops the route to the DC. It also reads the addresses of the node, see [Addresses of the nodes](#addresses-of-the-nodes). `module-added` is useless here, the new module has no route yet.
+The hub resolves the names again on three events. `hosts-changed` comes from Traefik when its hosts set changes. `module-removed` ends a move, a clone or a restore with replace, which leave the hosts set unchanged: the routes of the removed module are left out, as Traefik may still list them for a moment. `spoke-changed` comes from a node of the hub when its settings are saved or its addresses change: the hub reads again in the environment of the node whether it shares its Samba DC, the only place this is set, and pushes or drops the route to the DC. The core copies the environment to Redis only when an action ends. So the node writes `OVPN_EXPOSE_SAMBA` and `OVPN_EXPOSE_SSH` in the leader Redis before it publishes, and the hub reads its own values from its environment. One save is enough. It also reads the addresses of the node, see [Addresses of the nodes](#addresses-of-the-nodes). `module-added` is useless here, the new module has no route yet.
 
 ### Joining
 
