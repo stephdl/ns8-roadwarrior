@@ -1,0 +1,31 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "set-account-expiry input",
+    "$id": "http://schema.nethserver.org/roadwarrior/set-account-expiry-input.json",
+    "description": "Set or remove the end date of a VPN account. An empty expires_at removes the date.",
+    "examples": [
+        {
+            "name": "alice",
+            "expires_at": "2027-01-01T00:00:00Z"
+        },
+        {
+            "name": "alice",
+            "expires_at": ""
+        }
+    ],
+    "type": "object",
+    "required": [
+        "name",
+        "expires_at"
+    ],
+    "properties": {
+        "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "expires_at": {
+            "type": "string",
+            "description": "First moment of refusal, in UTC, like 2027-01-01T00:00:00Z. Empty: no limit."
+        }
+    }
+}

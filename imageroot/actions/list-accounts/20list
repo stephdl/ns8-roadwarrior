@@ -7,7 +7,17 @@
 
 import json
 import sys
+import time
 import ovpn_module as om
+
+
+def is_expired(expires_at):
+    try:
+        return bool(expires_at) and om.end_time(expires_at) <= now
+    except (TypeError, ValueError):
+        # Same as the server, which refuses an account with a bad value
+        return True
+
 
 accounts = om.load_accounts()
 totp = om.load_totp()
@@ -22,6 +32,7 @@ if certs:
     if proc.returncode == 0:
         last_login = json.loads(proc.stdout)
 
+now = time.time()
 result = []
 for name, info in sorted(accounts.items()):
     cert = certs.get(name, {})
@@ -33,5 +44,7 @@ for name, info in sorted(accounts.items()):
         "connected": name in connected,
         "disabled": bool(info.get("disabled")),
         "last_login": last_login.get(name, 0),
+        "expires_at": info.get("expires_at", ""),
+        "expired": is_expired(info.get("expires_at", "")),
     })
 json.dump(result, fp=sys.stdout)

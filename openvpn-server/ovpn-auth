@@ -27,7 +27,7 @@ import time
 
 import ldap3
 
-from ovpn_common import is_disabled
+from ovpn_common import ExpiryError, end_time, is_disabled
 from ldap3.utils.conv import escape_filter_chars
 
 TOTP_STEP = 30
@@ -151,6 +151,9 @@ def check(username, password, common_name):
     # or the user domain counts a bad password for a disabled account
     if is_disabled(username):
         raise Refused("account_disabled", f"user {username!r}: account disabled")
+    # Both steps of the authenticator pass here: a date reached between them refuses the code
+    if is_expired(username):
+        raise Refused("account_expired", f"user {username!r}: account expired")
 
     with open("/run/ovpn/auth.json") as f:
         conf = json.load(f)
@@ -186,6 +189,22 @@ def check(username, password, common_name):
     return None
 
 
+def is_expired(name):
+    try:
+        end = end_time(name)
+    except ExpiryError as exc:
+        raise Refused("error", f"user {name!r} refused, its end date is unknown: {exc}") from exc
+    return end is not None and end <= time.time()
+
+
+def record_refused(name, reason):
+    try:
+        # OpenVPN runs this script without PATH
+        subprocess.run(["/usr/local/bin/ovpn-history", "refused", name, reason], check=False)
+    except OSError as exc:
+        log(f"cannot record the refused login: {exc}")
+
+
 def run_check(username, password, common_name):
     """Return (accepted, challenge) and record a refusal in the history"""
     try:
@@ -197,11 +216,7 @@ def run_check(username, password, common_name):
     except Exception as exc:
         log(f"error: {exc}")
         reason = "error"
-    try:
-        # OpenVPN runs this script without PATH
-        subprocess.run(["/usr/local/bin/ovpn-history", "refused", common_name, reason], check=False)
-    except OSError as exc:
-        log(f"cannot record the refused login: {exc}")
+    record_refused(common_name, reason)
     return False, None
 
 
@@ -260,6 +275,14 @@ def main():
     if os.environ.get("session_state") in ("Authenticated", "AuthenticatedEmptyUser"):
         if token_cut(common_name):
             log(f"user {common_name!r}: session token cut by a disconnect")
+            sys.exit(1)
+        # A reconnect or a renegotiation after the end must not ride on the token
+        try:
+            if is_expired(common_name):
+                raise Refused("account_expired", f"user {common_name!r}: account expired, session token refused")
+        except Refused as exc:
+            log(str(exc))
+            record_refused(common_name, exc.reason)
             sys.exit(1)
         log(f"user {common_name!r} renewed with a session token")
         sys.exit(0)

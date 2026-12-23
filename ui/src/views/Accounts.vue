@@ -138,6 +138,14 @@
                     :kind="row.connected ? 'blue' : 'gray'"
                   />
                 </cv-data-table-cell>
+                <cv-data-table-cell>
+                  <div>{{ formatTimestamp(lastSecond(row.expires_at)) }}</div>
+                  <NsTag
+                    v-if="row.expired"
+                    kind="red"
+                    :label="$t('accounts.expired')"
+                  />
+                </cv-data-table-cell>
                 <cv-data-table-cell>{{
                   formatTimestamp(row.last_login)
                 }}</cv-data-table-cell>
@@ -198,6 +206,12 @@
                       <NsMenuItem
                         :icon="Logout20"
                         :label="$t('accounts.disconnect')"
+                      />
+                    </cv-overflow-menu-item>
+                    <cv-overflow-menu-item @click="showExpiryModal(row)">
+                      <NsMenuItem
+                        :icon="Calendar20"
+                        :label="$t('accounts.change_expiry')"
                       />
                     </cv-overflow-menu-item>
                     <cv-overflow-menu-item
@@ -281,7 +295,29 @@
             :invalid-message="$t(error.name)"
             :disabled="loading.addAccount"
             ref="name"
+            @keydown.enter="addAccount"
           />
+          <cv-date-picker
+            kind="single"
+            :cal-options="calOptions"
+            :placeholder="datePlaceholder"
+            :pattern="datePattern"
+            :date-label="$t('accounts.last_day')"
+            :invalid-message="$t(error.expires_at)"
+            v-model="newLastDay"
+          />
+          <p class="bx--form__helper-text mg-bottom-sm">
+            {{ $t("accounts.last_day_helper") }}
+          </p>
+          <NsButton
+            v-if="newLastDay"
+            type="button"
+            kind="ghost"
+            size="small"
+            :disabled="loading.addAccount"
+            @click="newLastDay = ''"
+            >{{ $t("accounts.no_end_date") }}</NsButton
+          >
           <NsInlineNotification
             v-if="error.addAccount"
             kind="error"
@@ -396,6 +432,60 @@
         core.$t("common.cancel")
       }}</template>
       <template slot="primary-button">{{ $t("accounts.reset") }}</template>
+    </NsModal>
+    <!-- end date -->
+    <NsModal
+      size="default"
+      :visible="isShownExpiryModal"
+      :primary-button-disabled="
+        loading.setAccountExpiry || expiryLastDay === expiryInitialDay
+      "
+      :isLoading="loading.setAccountExpiry"
+      @modal-hidden="isShownExpiryModal = false"
+      @primary-click="setAccountExpiry"
+    >
+      <template slot="title">{{
+        $t("accounts.change_expiry_title", { name: currentAccount })
+      }}</template>
+      <template slot="content">
+        <cv-form @submit.prevent="setAccountExpiry" class="expiry-form">
+          <p class="mg-bottom">
+            {{ $t("accounts.change_expiry_description") }}
+          </p>
+          <cv-date-picker
+            kind="single"
+            :cal-options="calOptions"
+            :placeholder="datePlaceholder"
+            :pattern="datePattern"
+            :date-label="$t('accounts.last_day')"
+            :invalid-message="$t(error.expires_at)"
+            v-model="expiryLastDay"
+          />
+          <p class="bx--form__helper-text mg-bottom-sm">
+            {{ $t("accounts.last_day_helper") }}
+          </p>
+          <NsButton
+            v-if="expiryLastDay"
+            type="button"
+            kind="ghost"
+            size="small"
+            :disabled="loading.setAccountExpiry"
+            @click="expiryLastDay = ''"
+            >{{ $t("accounts.no_end_date") }}</NsButton
+          >
+          <NsInlineNotification
+            v-if="error.setAccountExpiry"
+            kind="error"
+            :title="$t('action.set-account-expiry')"
+            :description="error.setAccountExpiry"
+            :showCloseButton="false"
+          />
+        </cv-form>
+      </template>
+      <template slot="secondary-button">{{
+        core.$t("common.cancel")
+      }}</template>
+      <template slot="primary-button">{{ $t("accounts.save") }}</template>
     </NsModal>
     <!-- renew certificate -->
     <NsModal
@@ -531,12 +621,18 @@ import {
 import ModuleTask from "@/mixins/moduleTask";
 import SpokeEmptyState from "@/components/SpokeEmptyState.vue";
 import { createSealKey, openSealed } from "@/lib/seal";
+import {
+  lastDayToExpiresAt,
+  lastSecond,
+  expiresAtToLastDay,
+} from "@/lib/expiry";
 import Download20 from "@carbon/icons-vue/es/download/20";
 import Password20 from "@carbon/icons-vue/es/password/20";
 import Logout20 from "@carbon/icons-vue/es/logout/20";
 import RecentlyViewed20 from "@carbon/icons-vue/es/recently-viewed/20";
 import Power20 from "@carbon/icons-vue/es/power/20";
 import Renew20 from "@carbon/icons-vue/es/renew/20";
+import Calendar20 from "@carbon/icons-vue/es/calendar/20";
 
 export default {
   name: "Accounts",
@@ -564,7 +660,15 @@ export default {
       RecentlyViewed20,
       Power20,
       Renew20,
+      Calendar20,
       isShownRenewModal: false,
+      isShownExpiryModal: false,
+      newLastDay: "",
+      expiryLastDay: "",
+      expiryInitialDay: "",
+      // The picker defaults to mm/dd/yyyy, the dates here are Y-m-d
+      datePlaceholder: "yyyy-mm-dd",
+      datePattern: "\\d{4}-\\d{1,2}-\\d{1,2}",
       history: [],
       historyPage: [],
       historyColumns: ["time", "event", "address", "detail"],
@@ -601,6 +705,7 @@ export default {
         resetTotp: false,
         removeAccount: false,
         renewAccount: false,
+        setAccountExpiry: false,
         getLoginHistory: false,
         downloadAllHistory: false,
       },
@@ -610,11 +715,13 @@ export default {
         enrollTotp: "",
         confirmTotp: "",
         removeAccount: "",
+        setAccountExpiry: "",
         getLoginHistory: "",
         action: "",
         actionTitle: "",
         name: "",
         code: "",
+        expires_at: "",
       },
     };
   },
@@ -628,7 +735,7 @@ export default {
       if (this.passwordMode) {
         columns.push("totp");
       }
-      return columns.concat(["session", "last_login"]);
+      return columns.concat(["session", "expires_at", "last_login"]);
     },
     filteredHistory() {
       // Local dates: the admin picks days of the browser time zone
@@ -714,7 +821,12 @@ export default {
       this.runModuleTask({
         action: "list-accounts",
         completed: (accounts) => {
-          this.accounts = accounts;
+          // Older backends send neither field: no date, not expired
+          this.accounts = accounts.map((account) => ({
+            ...account,
+            expires_at: account.expires_at || "",
+            expired: !!account.expired,
+          }));
           this.loading.listAccounts = false;
         },
         aborted: (message) => {
@@ -729,7 +841,9 @@ export default {
     },
     showAddModal() {
       this.newName = "";
+      this.newLastDay = "";
       this.error.name = "";
+      this.error.expires_at = "";
       this.error.addAccount = "";
       this.isShownAddModal = true;
       if (this.passwordMode) {
@@ -752,15 +866,21 @@ export default {
       }
     },
     addAccount() {
-      if (!this.newName) {
+      // Same condition as the Add button: Enter in the name field calls this too
+      if (!this.newName || this.loading.addAccount) {
         return;
       }
       this.loading.addAccount = true;
       this.error.name = "";
+      this.error.expires_at = "";
       this.error.addAccount = "";
+      const data = { name: this.newName };
+      if (this.newLastDay) {
+        data.expires_at = lastDayToExpiresAt(this.newLastDay);
+      }
       this.runModuleTask({
         action: "add-account",
-        data: { name: this.newName },
+        data,
         completed: () => {
           this.loading.addAccount = false;
           this.isShownAddModal = false;
@@ -768,7 +888,11 @@ export default {
         },
         validationFailed: (errors) => {
           this.loading.addAccount = false;
-          this.error.name = "accounts." + errors[0].error;
+          if (errors[0].field === "expires_at") {
+            this.error.expires_at = "accounts." + errors[0].error;
+          } else {
+            this.error.name = "accounts." + errors[0].error;
+          }
         },
         aborted: (message) => {
           this.error.addAccount = message;
@@ -780,6 +904,7 @@ export default {
         },
       });
     },
+    lastSecond,
     formatTimestamp(seconds) {
       return seconds ? new Date(seconds * 1000).toLocaleString() : "-";
     },
@@ -1044,6 +1169,8 @@ export default {
         ),
         this.$t(row.disabled ? "accounts.disabled" : "accounts.enabled"),
         this.formatTimestamp(row.last_login),
+        this.formatTimestamp(lastSecond(row.expires_at)),
+        row.expired ? this.$t("accounts.expired") : "",
       ];
     },
     searchAccounts(query) {
@@ -1056,6 +1183,53 @@ export default {
           label.toLowerCase().includes(text)
         )
       );
+    },
+    showExpiryModal(row) {
+      this.currentAccount = row.name;
+      this.expiryInitialDay = expiresAtToLastDay(row.expires_at);
+      this.expiryLastDay = this.expiryInitialDay;
+      this.error.expires_at = "";
+      this.error.setAccountExpiry = "";
+      this.isShownExpiryModal = true;
+    },
+    setAccountExpiry() {
+      // An unchanged day must not round a time set from the API
+      if (this.expiryLastDay === this.expiryInitialDay) {
+        return;
+      }
+      this.loading.setAccountExpiry = true;
+      this.error.expires_at = "";
+      this.error.setAccountExpiry = "";
+      this.runModuleTask({
+        action: "set-account-expiry",
+        data: {
+          name: this.currentAccount,
+          expires_at: lastDayToExpiresAt(this.expiryLastDay),
+        },
+        completed: () => {
+          this.loading.setAccountExpiry = false;
+          this.isShownExpiryModal = false;
+          this.listAccounts();
+        },
+        validationFailed: (errors) => {
+          this.loading.setAccountExpiry = false;
+          if (errors[0].field === "expires_at") {
+            this.error.expires_at = "accounts." + errors[0].error;
+          } else {
+            this.error.setAccountExpiry = this.$t(
+              "accounts." + errors[0].error
+            );
+          }
+        },
+        aborted: (message) => {
+          this.error.setAccountExpiry = message;
+          this.loading.setAccountExpiry = false;
+        },
+        failed: (message) => {
+          this.error.setAccountExpiry = message;
+          this.loading.setAccountExpiry = false;
+        },
+      });
     },
     showRenewModal(row) {
       this.currentAccount = row.name;
