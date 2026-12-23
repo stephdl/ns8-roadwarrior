@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# The certificate and the profile stay: a later date or none lets the same profile connect again
+
+import json
+import sys
+import time
+import agent
+import ovpn_module as om
+
+# Accounts whose open session may still run without the saved date, because a kill failed
+KILL_PENDING = "expiry-kill-pending.json"
+
+request = json.load(sys.stdin)
+name = request["name"]
+expires_at = request["expires_at"]
+accounts = om.load_accounts()
+if name not in accounts:
+    om.fail_validation("name", name, "account_not_found")
+end = None
+if expires_at:
+    try:
+        end = om.end_time(expires_at)
+    except ValueError:
+        om.fail_validation("expires_at", expires_at, "invalid_expires_at")
+pending = set(om.load_json(KILL_PENDING, []))
+saved = accounts[name].get("expires_at", "")
+# The same date again ends here, unless it is a retry after a failed kill
+if expires_at == saved and (name not in pending or end is None):
+    sys.exit(0)
+if expires_at != saved and end is not None and end <= time.time():
+    om.fail_validation("expires_at", expires_at, "expires_at_past")
+try:
+    old_end = om.end_time(saved) if saved else None
+except (TypeError, ValueError):
+    old_end = None
+
+if expires_at:
+    accounts[name]["expires_at"] = expires_at
+else:
+    accounts[name].pop("expires_at", None)
+# An open session keeps the limit of its login: close it on a sooner end, or after a failed kill
+must_kill = end is not None and (old_end is None or end < old_end or name in pending)
+if must_kill:
+    # Saved before the date: a crash between both still leaves a retry that kills
+    om.save_json(KILL_PENDING, sorted(pending | {name}))
+om.save_accounts(accounts)
+
+if must_kill and om.server_running():
+    proc = om.podman_exec("ovpn-mgmt", "kill", name, check=False)
+    if proc.returncode != 0 and f"common name '{name}' not found" not in proc.stderr:
+        print(agent.SD_ERR + f"the end date of {name} is saved, but its open session could not be closed,"
+              " it may stay open beyond the date: send the same date again to retry", file=sys.stderr)
+        sys.exit(1)
+if name in pending or must_kill:
+    pending.discard(name)
+    om.save_json(KILL_PENDING, sorted(pending))

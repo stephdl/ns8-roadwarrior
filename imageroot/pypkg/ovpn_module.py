@@ -53,6 +53,9 @@ DNSMASQ_CONF = "ovpn/dnsmasq.conf"
 PUSH_JSON = "ovpn/push.json"
 # Read by the server at each new session: a change needs no restart
 DISABLED = "ovpn/disabled.json"
+# End time of each account with a date, in seconds since 1970, read by the server at each login
+EXPIRY = "ovpn/expiry.json"
+EXPIRES_AT_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # Left by a restored or moved copy that waits for the original to leave the node
 WAITING = "waiting-for-original"
 LDAP_PASSWORD = "secrets/ldap-bind-password"
@@ -845,7 +848,9 @@ def write_server_runtime(rdb, skip_module=""):
                 auth["host"] = LOCALNODE
             write_private(LDAP_PASSWORD, ldap["bind_password"])
     save_json(AUTH_JSON, auth)
-    write_disabled(load_json(ACCOUNTS, {}))
+    accounts = load_json(ACCOUNTS, {})
+    write_disabled(accounts)
+    write_expiry(accounts)
     return changed
 
 
@@ -1071,6 +1076,7 @@ def load_accounts():
 def save_accounts(accounts):
     save_json(ACCOUNTS, accounts)
     write_disabled(accounts)
+    write_expiry(accounts)
 
 
 def require_enabled_account(name):
@@ -1085,6 +1091,28 @@ def require_enabled_account(name):
 def write_disabled(accounts):
     os.makedirs(RUNTIME_DIR, exist_ok=True)
     save_json(DISABLED, sorted(name for name, info in accounts.items() if info.get("disabled")))
+
+
+def end_time(expires_at):
+    """Seconds since 1970 of an expires_at value. Raise ValueError if it is not one."""
+    # strptime, not fromisoformat: the Python of older nodes does not read the Z
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", expires_at):
+        raise ValueError(f"not a time like 2027-01-01T00:00:00Z: {expires_at!r}")
+    return int(datetime.strptime(expires_at, EXPIRES_AT_FORMAT).replace(tzinfo=timezone.utc).timestamp())
+
+
+def write_expiry(accounts):
+    ends = {}
+    for name, info in accounts.items():
+        if info.get("expires_at"):
+            try:
+                ends[name] = end_time(info["expires_at"])
+            except (TypeError, ValueError) as exc:
+                # 0 is already past: a value nobody can read must not open the account for good
+                ends[name] = 0
+                log(agent.SD_ERR + f"account {name}: bad expires_at in {ACCOUNTS}, the account is refused: {exc}")
+    os.makedirs(RUNTIME_DIR, exist_ok=True)
+    save_json(EXPIRY, ends)
 
 
 def load_totp():

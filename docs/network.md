@@ -63,7 +63,7 @@ sequenceDiagram
     C->>O: user name, password
     O->>A: check in a child process
     A->>A: user name must equal the certificate name
-    A->>A: refuse a disabled account
+    A->>A: refuse a disabled or expired account
     A->>L: bind with the user password
     L-->>A: ok or refused
     alt account with an authenticator
@@ -74,14 +74,33 @@ sequenceDiagram
     end
     A-->>O: result through auth_control_file
     A->>H: refused, with the reason
+    O->>O: ovpn-connect refuses a disabled or expired account and sets session-timeout
     O->>H: login, with addresses
     O-->>C: VPN address, routes, DNS settings
-    Note over C,O: Later renegotiations use a session token valid for 12 hours, until an admin disconnects the account
+    Note over C,O: Later renegotiations use a session token valid for 12 hours, until an admin disconnects the account or it expires
 ```
 
 In certificate mode the password and code steps are skipped: the certificate alone gives access.
 
 The challenge state lives 3 minutes and works once.
+
+`ovpn-connect` runs at each new session, in both modes. For an account with an end date it writes
+`session-timeout` in the options of the session on the server: the seconds left, at most
+2147483647. The server closes the session at the end. A value of 0 or less, or above that cap,
+would open the session with no limit, so an account with no time left is refused instead.
+
+`session-timeout` is not pushed to the client. The number changes at each login, and a client that
+pulls changed options closes and reopens its tun when it reconnects: NetworkManager then loses its
+routes. So the client learns of the end only when its ping times out, about one minute later. It
+tries again and is refused.
+
+The session token is checked against the end date too: a reconnect or a renegotiation after the
+end is refused, with `account_expired` in the login history.
+
+The end dates are in `/run/ovpn/expiry.json`. A missing file means no date. A file the server
+cannot read, or a value that is not a whole number for this account, refuses the login with
+`error`: a fault must not let an expired account in with no limit. The other accounts are not
+touched by a bad value.
 
 ## Where the packets can go
 

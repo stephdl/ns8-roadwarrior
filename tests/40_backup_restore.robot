@@ -10,6 +10,9 @@ Turn on the full tunnel and list a LAN before the backup
     ${config} =    Configuration    certificate_password    rwci.test    full_tunnel=true    lan_networks=["${LAN_NETWORK}"]
     Run module action    configure-module    ${config}
 
+Set an end date on rwci before the backup
+    Set end date    rwci    ${FAR_END}
+
 Record the PKI before the backup
     ${ca} =    Fingerprint    ca.crt
     ${cert} =    Fingerprint    issued/rwci.crt
@@ -73,6 +76,16 @@ Check if the restore keeps the CA, the certificates and the accounts
     ${accounts} =    Run module action    list-accounts
     Should Contain    ${accounts}    "name": "rwci"
     Should Contain    ${accounts}    "totp_enrolled": true
+
+Check if the restore keeps the end date of the account
+    Wait Until Keyword Succeeds    120 seconds    5 seconds    Server is running
+    ${account} =    Account in list    rwci
+    Should Be Equal    ${account}[expires_at]    ${FAR_END}
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server cat /run/ovpn/expiry.json
+    ${expiry} =    Evaluate    json.loads($output)    modules=json
+    ${seconds} =    Seconds of    ${FAR_END}
+    Should Be Equal As Integers    ${expiry}[rwci]    ${seconds}
+    [Teardown]    Execute Command    api-cli run module/${module_id}/set-account-expiry --data '{"name": "rwci", "expires_at": ""}'
 
 Check if the restore keeps the full tunnel
     Wait Until Keyword Succeeds    120 seconds    5 seconds    Server is running

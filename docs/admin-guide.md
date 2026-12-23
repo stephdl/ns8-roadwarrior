@@ -200,7 +200,8 @@ a NAS. It works with `full_tunnel` on or off, and on a second network card of th
 - The devices see the address of the hub node, not the VPN address of the user. They cannot tell
   the users apart.
 - The hub node and every node of this hub stay closed through the LAN, on every port. The users
-  still reach them through the VPN, as before.
+  still reach them through the VPN, as before. An address added to a node later is refused only
+  after the VPN unit of that node restarts, or after the node or the hub is saved.
 - A cluster node that is not a node of this hub is reached like any computer of the LAN, SSH
   included. Make it a node of this hub, or leave its network out of the list.
 - The router of a listed network is reachable too, with its admin page.
@@ -297,6 +298,8 @@ stateDiagram-v2
     [*] --> Enabled: add-account
     Enabled --> Disabled: disable-account
     Disabled --> Enabled: enable-account
+    Enabled --> Expired: end date reached
+    Expired --> Enabled: set-account-expiry, later date or none
     Enabled --> Enabled: renew-account
     Enabled --> [*]: remove-account
     Disabled --> [*]: remove-account
@@ -312,7 +315,8 @@ Names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, and `server` is reserved. In pa
 the user name of the user domain: the login must match the certificate name.
 
 `list-accounts` returns, for each account, the certificate status, the authenticator status, the
-session state, the disabled flag, the creation and the last login time.
+session state, the disabled flag, the creation and the last login time. It also returns
+`expires_at`, empty without an end date, and `expired`, true once the hub node has passed it.
 
 - `remove-account` revokes the certificate and closes the session.
 - `disable-account` closes the session and refuses every new one, in every login mode. The
@@ -327,6 +331,47 @@ session state, the disabled flag, the creation and the last login time.
 
 Certificates and the revocation list last 10 years, the CA 20 years. The Status page warns 90 days
 before the CA expires.
+
+### End date
+
+An account can have an end date. From that moment the account is refused in every login mode, like
+a disabled account. Without a date there is no limit, and older accounts have none.
+
+```sh
+api-cli run module/roadwarrior1/add-account --data '{"name": "john", "expires_at": "2027-01-01T00:00:00Z"}'
+api-cli run module/roadwarrior1/set-account-expiry --data '{"name": "john", "expires_at": "2027-07-01T00:00:00Z"}'
+api-cli run module/roadwarrior1/set-account-expiry --data '{"name": "john", "expires_at": ""}'
+```
+
+- `expires_at` is the first moment of refusal, in UTC. At that second the login is refused. The
+  server reads the clock of the hub node.
+- The Accounts page asks for the last day of access, in the time zone of the browser. It sends the
+  midnight that ends that day.
+- `set-account-expiry` needs both fields. An empty `expires_at` removes the date. A missing
+  `expires_at` is an error and changes nothing.
+- A value that is not a date like the one above is refused with `invalid_expires_at`. A date now or
+  in the past is refused with `expires_at_past`. Sending the date already saved does nothing, even
+  a past one.
+- An expired account keeps its certificate and its profile. A later date, or no date, lets the same
+  profile connect again. You can still enable, renew, enroll or download an expired account first.
+- `enable-account` does not change the date. A disabled and expired account is refused as
+  disabled.
+
+What happens to an open session:
+
+- At the end date the server closes the session. The client notices about one minute later, tries
+  again and is refused. During that minute it looks connected, but nothing passes.
+- A sooner date, or a first date, closes the open session at once, like `disable-account`. The user
+  connects again by hand and gets the new limit. In password mode the user types the password
+  again.
+- A later date, or no date, keeps the session. It still closes at the old date, then the client
+  comes back alone within about one minute.
+- If the open session cannot be closed, `set-account-expiry` fails and its log says so. The date is
+  saved, but the session may stay open. Send the same date again: it tries to close the session
+  once more. Without such a failure, the same date again does nothing.
+- An end date the server cannot read refuses the account, with `error` in the login history. This
+  happens if `expires_at` was changed by hand in `accounts.json`, and then `list-accounts` shows
+  the account as expired. Set a new date with `set-account-expiry`.
 
 ### Profile
 
@@ -406,7 +451,7 @@ api-cli run module/roadwarrior1/get-login-history --data '{}'
 
 It returns the logins, the logouts and the refused attempts, newest first. A logout holds the
 session duration and the traffic. A refusal holds a reason: `wrong_password`, `wrong_code`,
-`challenge_expired`, `code_reused`, `account_disabled`, `totp_not_enrolled`,
+`challenge_expired`, `code_reused`, `account_disabled`, `account_expired`, `totp_not_enrolled`,
 `certificate_mismatch` or `error`.
 
 The history keeps the last 15000 events of the instance, trimmed when the file passes 4 MB.
@@ -469,9 +514,9 @@ started by the OpenVPN service. Joining a computer to the domain through the VPN
 
 ## Backup, restore, clone and move
 
-The backup holds the settings, the PKI with the revocation list, the accounts, the authenticator
-secrets, the used codes, the login history and the VPN address of each account. A node of a hub also keeps its link key and
-certificate.
+The backup holds the settings, the PKI with the revocation list, the accounts with their end
+date, the authenticator secrets, the used codes, the login history and the VPN address of each
+account. A node of a hub also keeps its link key and certificate.
 
 A restore, a clone or a move runs `configure-module` again with the saved settings. It creates
 the tun, the firewall zone and, for a hub, the public port on the target node. The CA is the same,

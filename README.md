@@ -28,6 +28,7 @@ listed networks behind the hub node, like a printer or a NAS.
 
 Each account gets a certificate in a `.ovpn` profile. In password mode the user also types the
 password of the user domain, and a code from an authenticator app when the account has one.
+An account can have an end date: from that moment it is refused, and its open session closes.
 
 ## Documentation
 
