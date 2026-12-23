@@ -2,6 +2,9 @@
 Documentation    Password logins against a user domain, authenticator and login history
 Resource    roadwarrior.resource
 
+*** Variables ***
+${OLD_GROUPS}    tls-groups X25519
+
 *** Test Cases ***
 Check if roadwarrior can check domain passwords
     # openldap is a core module, out of the Software Center list: take its last stable image from the repository
@@ -63,6 +66,26 @@ Check if an expired password account is refused, its session token included
     Should Contain    ${output}    connected
     [Teardown]    Remove the end date of rwci
 
+Check if an open older session does not come back with its token
+    Save profile with a short ping    rwci
+    Save older profile    rwci-ping    rwci-old    ${OLD_GROUPS}
+    Connect kept client    rwci-old    rwci '${USER_PASSWORD}'
+    Client key agreement is    x25519
+    Client connected times    1
+    ${since} =    Node time
+    ${config} =    Configuration    certificate_password    rwci.test    require_post_quantum=true
+    Run module action    configure-module    ${config}
+    Wait Until Keyword Succeeds    60s    2s    Session is closed    rwci
+    # The restart took the session, and the client asks again with its token: the handshake is refused before the token is read
+    Wait Until Keyword Succeeds    90s    3s    Server log has since    no suitable key share    ${since}
+    Session is closed    rwci
+    Client connected times    1
+    # Off again: the same client comes back with its token, no password asked
+    ${config} =    Configuration    certificate_password    rwci.test    require_post_quantum=false
+    Run module action    configure-module    ${config}
+    Wait Until Keyword Succeeds    120s    3s    Client connected times    2
+    [Teardown]    Turn the post-quantum switch off and remove the older profiles
+
 Check if the authenticator can be set up
     ${output} =    Run module action    enroll-totp    {"name": "rwci"}
     ${secret} =    Execute Command    echo '${output}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["secret"])'
@@ -83,3 +106,9 @@ Remove the end date of rwci
     Remove kept client
     Execute Command    rm -f /root/rw-rwci-ping.ovpn
     Execute Command    api-cli run module/${module_id}/set-account-expiry --data '{"name": "rwci", "expires_at": ""}'
+
+Turn the post-quantum switch off and remove the older profiles
+    Remove kept client
+    ${config} =    Configuration    certificate_password    rwci.test    require_post_quantum=false
+    Execute Command    api-cli run module/${module_id}/configure-module --data '${config}'
+    Execute Command    rm -f /root/rw-rwci-ping.ovpn /root/rw-rwci-old.ovpn

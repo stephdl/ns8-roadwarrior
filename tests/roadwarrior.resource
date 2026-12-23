@@ -13,6 +13,7 @@ ${client_image}     ${EMPTY}
 ${SCENARIO}         install
 ${tun}              ${EMPTY}
 ${FAR_END}          2099-01-01T00:00:00Z
+${PQ_LINE}          tls-groups X25519MLKEM768
 
 *** Keywords ***
 Enable the stephdl forge
@@ -46,14 +47,17 @@ Validation error of
     RETURN    ${error}
 
 Configuration
-    [Documentation]    ${lan_networks} is a JSON list, or ${NONE} to leave the field out. ${lan_access} is true or false, empty to leave the field out
-    [Arguments]    ${auth_mode}    ${user_domain}=    ${expose_ssh}=false    ${full_tunnel}=false    ${lan_networks}=[]    ${lan_access}=${EMPTY}    ${expose_samba}=false
+    [Documentation]    ${lan_networks} is a JSON list, or ${NONE} to leave the field out. ${lan_access} is true or false, empty to leave the field out. ${require_post_quantum} as ${lan_access}
+    [Arguments]    ${auth_mode}    ${user_domain}=    ${expose_ssh}=false    ${full_tunnel}=false    ${lan_networks}=[]    ${lan_access}=${EMPTY}    ${expose_samba}=false    ${require_post_quantum}=${EMPTY}
     ${config} =    Set Variable    {"host": "${node_ip}", "port": 11950, "network": "10.66.0.0/24", "auth_mode": "${auth_mode}", "user_domain": "${user_domain}", "totp_required": false, "expose_samba": ${expose_samba}, "expose_ssh": ${expose_ssh}, "full_tunnel": ${full_tunnel}
     IF    $lan_networks is not None
         ${config} =    Set Variable    ${config}, "lan_networks": ${lan_networks}
     END
     IF    $lan_access
         ${config} =    Set Variable    ${config}, "lan_access": ${lan_access}
+    END
+    IF    $require_post_quantum
+        ${config} =    Set Variable    ${config}, "require_post_quantum": ${require_post_quantum}
     END
     RETURN    ${config}}
 
@@ -312,3 +316,49 @@ Address is in no right set
         ${addresses} =    Addresses in the set    ${set}
         Should Not Contain    ${addresses}    ${address}    ${address} is still in ${set}
     END
+
+Save older profile
+    [Documentation]    Copy of the profile ${source} with one more option, for a client that cannot do the post-quantum exchange. ${option} holds no single quote.
+    [Arguments]    ${source}    ${name}    ${option}
+    ${rc} =    Execute Command    { cat /root/rw-${source}.ovpn; printf '\\n%s\\n' '${option}'; } > /root/rw-${name}.ovpn
+    ...    return_rc=True  return_stdout=False
+    Should Be Equal As Integers    ${rc}  0
+
+Server configuration
+    [Documentation]    server.conf of the user server, as the entrypoint wrote it at the last start
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server cat /etc/openvpn/server.conf
+    Should Contain    ${output}    tls-crypt    this is not the server.conf of the user server
+    RETURN    ${output}
+
+Server log has since
+    [Documentation]    The user server logged ${text} at ${since} or later, in seconds of the node clock
+    [Arguments]    ${text}    ${since}
+    ${output} =    Execute Command    journalctl --since @${since} -o cat | grep -cF '${text}'
+    Should Not Be Equal As Strings    ${output}    0    no "${text}" in the server log since ${since}
+
+Older client is refused
+    [Documentation]    The client does not connect and the server log says why. The log tells a refusal from a server that is down. ${args} as in Connect client.
+    [Arguments]    ${profile}    ${text}    ${since}    ${args}=${EMPTY}
+    ${output} =    Connect client    ${profile}    ${args}
+    Should Contain    ${output}    refused
+    Wait Until Keyword Succeeds    30s    2s    Server log has since    ${text}    ${since}
+
+Client key agreement is
+    [Documentation]    Key agreement of the kept client, as OpenVPN logs it on the control channel
+    [Arguments]    ${expected}
+    ${output} =    Execute Command    podman logs rw-client 2>&1 | grep -o 'key agreement: [A-Za-z0-9]*' | tail -1
+    Should Be Equal    ${output}    key agreement: ${expected}
+
+Client uses TLS 1.2
+    ${output} =    Execute Command    podman logs rw-client 2>&1 | grep -c 'Control Channel: TLSv1.2,'
+    Should Not Be Equal As Strings    ${output}    0
+
+Client connected times
+    [Arguments]    ${times}
+    ${output} =    Execute Command    podman logs rw-client 2>&1 | grep -c 'Initialization Sequence Completed'
+    Should Be Equal As Strings    ${output}    ${times}
+
+User server started times since
+    [Arguments]    ${since}    ${times}
+    ${count} =    Starts of the user server since    ${since}
+    Should Be Equal As Integers    ${count}    ${times}

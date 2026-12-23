@@ -28,6 +28,7 @@ Take screenshots
     Wait For Elements State    iframe >>> h2 >> text="Settings"    visible    timeout=10s
     Wait For Elements State    iframe >>> text=Send all the traffic through the hub    visible    timeout=10s
     Wait For Elements State    iframe >>> text=Open the local network of the hub to the VPN    visible    timeout=10s
+    Wait For Elements State    iframe >>> text=Require post-quantum key exchange    visible    timeout=10s
     Sleep    5s
     Take Screenshot    filename=${OUTPUT DIR}/browser/screenshot/4._Settings.png
     Close Browser
