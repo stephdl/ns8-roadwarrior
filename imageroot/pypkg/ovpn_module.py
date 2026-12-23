@@ -274,7 +274,11 @@ def current_spokes(rdb):
     for uuid, info in spokes.items():
         if uuid in instances:
             info["module_id"], info["node_id"] = instances[uuid]
-        env = rdb.hmget(f"module/{info['module_id']}/environment", "OVPN_EXPOSE_SAMBA", "OVPN_EXPOSE_SSH")
+        if uuid == os.environ["MODULE_UUID"]:
+            # Redis gets the environment only when the action ends: a save reads its own values here
+            env = [os.environ.get("OVPN_EXPOSE_SAMBA"), os.environ.get("OVPN_EXPOSE_SSH")]
+        else:
+            env = rdb.hmget(f"module/{info['module_id']}/environment", "OVPN_EXPOSE_SAMBA", "OVPN_EXPOSE_SSH")
         info["expose_samba"], info["expose_ssh"] = is_true(env[0]), is_true(env[1])
         info["node_addrs"] = addrs_by_uuid.get(uuid, [])
         info["present"] = uuid in instances

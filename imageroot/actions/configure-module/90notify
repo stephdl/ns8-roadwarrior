@@ -18,6 +18,9 @@ import ovpn_module as om
 om.publish_node_addresses(notify=om.mode() != "spoke")
 if om.mode() == "spoke":
     rdb = agent.redis_connect(privileged=True)
+    # Redis gets the environment only when the action ends: the hub may read it before that
+    rdb.hset(f"module/{os.environ['MODULE_ID']}/environment", mapping={
+        key: os.environ.get(key) or "False" for key in ("OVPN_EXPOSE_SAMBA", "OVPN_EXPOSE_SSH")})
     rdb.publish(f"{os.environ['AGENT_ID']}/event/spoke-changed", json.dumps({
         "module_id": os.environ["MODULE_ID"],
         "module_uuid": os.environ["MODULE_UUID"],
