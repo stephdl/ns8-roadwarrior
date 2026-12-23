@@ -31,9 +31,8 @@
             <NsButton
               kind="tertiary"
               :icon="Download20"
-              :loading="loading.downloadAllHistory"
-              :disabled="loading.downloadAllHistory || !configured"
-              @click="downloadAllHistory"
+              :disabled="!configured"
+              @click="showDownloadAllModal"
               >{{ $t("accounts.download_all_history") }}</NsButton
             >
           </div>
@@ -663,6 +662,94 @@
       }}</template>
       <template slot="primary-button">{{ $t("accounts.renew") }}</template>
     </NsModal>
+    <!-- download the login history of all accounts -->
+    <NsModal
+      size="default"
+      ref="downloadAllModal"
+      :visible="isShownDownloadAllModal"
+      :isLoading="loading.downloadAllHistory"
+      @modal-hidden="hideDownloadAllModal"
+      @primary-click="downloadAllHistory"
+    >
+      <template slot="title">{{ $t("accounts.download_all_title") }}</template>
+      <template slot="content">
+        <cv-form @submit.prevent="downloadAllHistory">
+          <p class="mg-bottom">
+            {{ $t("accounts.download_all_description") }}
+          </p>
+          <!-- cv-date-picker has no disabled prop: the fieldset disables its input -->
+          <fieldset
+            class="date-fieldset"
+            :disabled="loading.downloadAllHistory"
+          >
+            <div class="date-row mg-bottom period-from">
+              <cv-date-picker
+                kind="single"
+                :cal-options="calOptions"
+                :placeholder="datePlaceholder"
+                :pattern="datePattern"
+                :date-label="$t('accounts.history_from')"
+                :invalid-message="periodError"
+                v-model="downloadFrom"
+              />
+              <NsButton
+                v-if="downloadFrom"
+                type="button"
+                kind="ghost"
+                size="field"
+                class="no-end-date"
+                :aria-label="
+                  $t('accounts.clear_date') + ': ' + $t('accounts.history_from')
+                "
+                @click="downloadFrom = ''"
+                >{{ $t("accounts.clear_date") }}</NsButton
+              >
+            </div>
+            <div class="date-row">
+              <cv-date-picker
+                kind="single"
+                :cal-options="calOptions"
+                :placeholder="datePlaceholder"
+                :pattern="datePattern"
+                :date-label="$t('accounts.history_to')"
+                v-model="downloadTo"
+              />
+              <NsButton
+                v-if="downloadTo"
+                type="button"
+                kind="ghost"
+                size="field"
+                class="no-end-date"
+                :aria-label="
+                  $t('accounts.clear_date') + ': ' + $t('accounts.history_to')
+                "
+                @click="downloadTo = ''"
+                >{{ $t("accounts.clear_date") }}</NsButton
+              >
+            </div>
+            <p class="bx--form__helper-text mg-bottom-sm">
+              {{ $t("accounts.download_all_dates_helper") }}
+            </p>
+            <p class="bx--form__helper-text mg-bottom">
+              {{ $t("accounts.download_all_kept") }}
+            </p>
+          </fieldset>
+          <NsInlineNotification
+            v-if="error.downloadAllHistory"
+            kind="error"
+            :title="$t('action.get-login-history')"
+            :description="error.downloadAllHistory"
+            :showCloseButton="false"
+          />
+        </cv-form>
+      </template>
+      <template slot="secondary-button">{{
+        core.$t("common.cancel")
+      }}</template>
+      <template slot="primary-button">{{
+        $t("accounts.download_json")
+      }}</template>
+    </NsModal>
     <!-- login history -->
     <NsModal
       size="large"
@@ -779,6 +866,7 @@ import {
 import ModuleTask from "@/mixins/moduleTask";
 import SpokeEmptyState from "@/components/SpokeEmptyState.vue";
 import { canOpenCompressed, createSealKey, openSealed } from "@/lib/seal";
+import { lastDays, periodToSeconds } from "@/lib/period";
 import { calendarOptions } from "@/lib/calendar";
 import {
   lastDayToExpiresAt,
@@ -846,6 +934,11 @@ export default {
       historyColumns: ["time", "event", "address", "detail"],
       historyFrom: "",
       historyTo: "",
+      downloadFrom: "",
+      downloadTo: "",
+      downloadAllRequest: 0,
+      periodError: "",
+      isShownDownloadAllModal: false,
       isShownHistoryModal: false,
       configured: false,
       hub: "",
@@ -889,6 +982,7 @@ export default {
         setAccountExpiry: "",
         setAccountRights: "",
         getLoginHistory: "",
+        downloadAllHistory: "",
         action: "",
         actionTitle: "",
         name: "",
@@ -1044,6 +1138,7 @@ export default {
   },
   beforeDestroy() {
     clearTimeout(this.listAgainTimer);
+    this.downloadAllRequest++;
   },
   methods: {
     getConfiguration() {
@@ -1302,30 +1397,104 @@ export default {
         }-${this.historyFileDate()}.json`
       );
     },
-    downloadAllHistory() {
-      this.error.action = "";
+    showDownloadAllModal() {
+      const days = lastDays(30);
+      this.downloadAllRequest++;
+      this.downloadFrom = days.first;
+      this.downloadTo = days.last;
+      this.periodError = "";
+      this.error.downloadAllHistory = "";
+      this.loading.downloadAllHistory = false;
+      this.isShownDownloadAllModal = true;
+    },
+    hideDownloadAllModal() {
+      // A late answer must not save a file or touch a reopened window
+      this.downloadAllRequest++;
+      this.loading.downloadAllHistory = false;
+      this.isShownDownloadAllModal = false;
+    },
+    async downloadAllHistory() {
+      if (this.loading.downloadAllHistory) {
+        return;
+      }
+      const request = ++this.downloadAllRequest;
+      this.periodError = "";
+      this.error.downloadAllHistory = "";
+      if (!canOpenCompressed()) {
+        this.error.downloadAllHistory = this.$t(
+          "accounts.browser_not_supported"
+        );
+        return;
+      }
       this.loading.downloadAllHistory = true;
+      // Escape must still reach the window: the button loses the focus
+      this.$refs.downloadAllModal.$el.focus();
+      const fail = (message, onPeriod = false) => {
+        if (request !== this.downloadAllRequest) {
+          return;
+        }
+        if (onPeriod) {
+          this.periodError = message;
+        } else {
+          this.error.downloadAllHistory = message;
+        }
+        this.loading.downloadAllHistory = false;
+        this.$nextTick(() => {
+          const button = this.$refs.downloadAllModal.$el.querySelector(
+            ".bx--modal-footer .bx--btn--primary"
+          );
+          if (button) {
+            button.focus();
+          }
+        });
+      };
+      let seal;
+      try {
+        seal = await createSealKey();
+      } catch (e) {
+        fail(this.$t("accounts.browser_not_supported"));
+        return;
+      }
+      if (request !== this.downloadAllRequest) {
+        return;
+      }
       this.runModuleTask({
         action: "get-login-history",
-        data: {},
+        data: {
+          ...periodToSeconds(this.downloadFrom, this.downloadTo),
+          public_key: seal.publicKey,
+        },
         isNotificationHidden: true,
-        completed: (result) => {
-          this.loading.downloadAllHistory = false;
-          this.saveJson(
-            result.events,
-            `${
-              this.instanceName
-            }-login-history-all-users-${this.historyFileDate()}.json`
-          );
+        completed: async (sealed) => {
+          try {
+            const result = await openSealed(sealed, seal.privateKey);
+            if (request !== this.downloadAllRequest) {
+              return;
+            }
+            this.saveJson(
+              result.events,
+              `${
+                this.instanceName
+              }-login-history-all-users-${this.historyFileDate()}.json`
+            );
+            this.loading.downloadAllHistory = false;
+            this.isShownDownloadAllModal = false;
+          } catch (e) {
+            fail(this.$t("accounts.decryption_failed"));
+          }
         },
-        aborted: (message) => {
-          this.loading.downloadAllHistory = false;
-          this.actionFailed("get-login-history")(message);
+        validationFailed: (errors) => {
+          const code = errors[0].error;
+          if (code === "invalid_period") {
+            fail(this.$t("accounts.invalid_period"), true);
+          } else if (code === "history_too_large") {
+            fail(this.$t("accounts.period_too_large"), true);
+          } else {
+            fail(this.$t("accounts." + code));
+          }
         },
-        failed: (message) => {
-          this.loading.downloadAllHistory = false;
-          this.actionFailed("get-login-history")(message);
-        },
+        aborted: fail,
+        failed: fail,
       });
     },
     actionFailed(action) {
@@ -1859,6 +2028,11 @@ export default {
   .date-row .no-end-date {
     margin-top: 0;
   }
+}
+
+// A long error must not widen the picker and push the button away
+.period-from ::v-deep .bx--form-requirement {
+  max-width: 18rem;
 }
 
 // Carbon greys the disabled input, not its label and helper
