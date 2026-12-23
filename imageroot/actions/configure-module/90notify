@@ -14,6 +14,8 @@ import os
 import agent
 import ovpn_module as om
 
+# A spoke tells its hub with the event below. A hub may still be in the list of the hub it left.
+om.publish_node_addresses(notify=om.mode() != "spoke")
 if om.mode() == "spoke":
     rdb = agent.redis_connect(privileged=True)
     rdb.publish(f"{os.environ['AGENT_ID']}/event/spoke-changed", json.dumps({

@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# A hub keeps its LAN closed while one of its nodes has not published its addresses.
+# A stopped node publishes them too: its addresses still answer on the LAN. A hub publishes them
+# as well: it may have been a node of another hub, which keeps it in its list.
+
+import ovpn_module as om
+
+om.publish_node_addresses()

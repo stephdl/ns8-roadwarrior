@@ -7,8 +7,16 @@
 
 # Test double of nft in the user server: it refuses any ruleset with a masquerade,
 # like a kernel that cannot load nft_masq. Everything else goes to the real nft.
+# With "writes" in nft.refuse next to it, it refuses every change and lets only list through.
 
 real="$(command -v nft).real"
+if [ "$(cat "$(command -v nft).refuse" 2>/dev/null)" = writes ]; then
+    for arg in "$@"; do
+        [ "${arg}" = list ] && exec "${real}" "$@"
+    done
+    echo "Error: Could not process rule: Operation not permitted" >&2
+    exit 1
+fi
 file=""
 prev=""
 for arg in "$@"; do

@@ -10,6 +10,7 @@
 import json
 import os
 import sys
+import agent
 import ovpn_module as om
 
 event = json.load(sys.stdin)
@@ -17,4 +18,5 @@ if om.mode() != "hub" or not om.server_running():
     sys.exit(0)
 if event.get("module_uuid") not in om.load_json(om.SPOKES, {}):
     sys.exit(0)
-om.apply_runtime(om.write_runtime())
+# The node wrote its addresses on the leader just before the event: a replica may not have them yet
+om.apply_runtime(om.write_runtime(agent.redis_connect()))

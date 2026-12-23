@@ -60,6 +60,8 @@ LDAP_PASSWORD = "secrets/ldap-bind-password"
 LOCALNODE = "cluster-localnode"
 TOTP_FILE = "secrets/totp.json"
 ACCOUNTS = "accounts.json"
+# Left while the addresses of this node are not in the leader Redis: the next call sends them again
+ADDRS_PENDING = "node-addrs-pending"
 
 SETTINGS_DEFAULTS = {
     "OVPN_HOST": "",
@@ -71,6 +73,8 @@ SETTINGS_DEFAULTS = {
     "OVPN_EXPOSE_SAMBA": "False",
     "OVPN_EXPOSE_SSH": "False",
     "OVPN_FULL_TUNNEL": "False",
+    # Networks behind the hub node the users reach, space separated
+    "OVPN_LAN_NETWORKS": "",
     "OVPN_SSH_PORTS": "",
     "OVPN_MODE": "hub",
     "OVPN_HUB": "",
@@ -95,6 +99,9 @@ SAMBA_PORTS = [
 ]
 # Traefik for the web apps, the VPN resolver for the names
 BASE_PORTS = ["80/tcp", "443/tcp", "53/tcp", "53/udp"]
+# Python is_private also takes loopback and link-local: only these may be opened to the users
+PRIVATE_NETWORKS = [ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+MAX_LAN_NETWORKS = 20
 
 
 def log(*args):
@@ -137,6 +144,33 @@ def settings(env=None):
 
 def is_true(value):
     return str(value) == "True"
+
+
+def lan_networks(conf=None):
+    conf = conf or settings()
+    return conf["OVPN_LAN_NETWORKS"].split()
+
+
+def check_lan_networks(entries, vpn_nets):
+    """Return (networks, None) with duplicates dropped, or (None, (value, error)) for the first bad entry."""
+    networks = []
+    for entry in entries:
+        try:
+            # A bare address becomes a /32, host bits are refused
+            net = ipaddress.ip_network(str(entry).strip(), strict=True)
+        except ValueError:
+            return None, (entry, "invalid_lan_network")
+        if net.version != 4:
+            return None, (entry, "invalid_lan_network")
+        if not any(net.subnet_of(private) for private in PRIVATE_NETWORKS):
+            return None, (entry, "lan_network_not_private")
+        if any(net.overlaps(vpn_net) for vpn_net in vpn_nets):
+            return None, (entry, "lan_network_overlap")
+        if net.with_prefixlen not in networks:
+            networks.append(net.with_prefixlen)
+    if len(networks) > MAX_LAN_NETWORKS:
+        return None, (len(networks), "too_many_lan_networks")
+    return networks, None
 
 
 def tun_name():
@@ -230,12 +264,78 @@ def current_spokes(rdb):
     """
     spokes = load_json(SPOKES, {})
     instances = roadwarrior_instances(rdb)
+    # During a move the original and the copy share the uuid: refuse the addresses of both nodes
+    addrs_by_uuid = {}
+    for key in rdb.scan_iter("module/roadwarrior*/environment"):
+        uuid, addrs = rdb.hmget(key, "MODULE_UUID", "OVPN_NODE_ADDRS")
+        if uuid:
+            known = addrs_by_uuid.setdefault(uuid, [])
+            known += [addr for addr in (addrs or "").split() if addr not in known]
     for uuid, info in spokes.items():
         if uuid in instances:
             info["module_id"], info["node_id"] = instances[uuid]
         env = rdb.hmget(f"module/{info['module_id']}/environment", "OVPN_EXPOSE_SAMBA", "OVPN_EXPOSE_SSH")
         info["expose_samba"], info["expose_ssh"] = is_true(env[0]), is_true(env[1])
+        info["node_addrs"] = addrs_by_uuid.get(uuid, [])
+        info["present"] = uuid in instances
     return spokes
+
+
+def lan_blockers(spokes):
+    """Module ids of the nodes that keep the LAN closed: their addresses are not known.
+
+    The hub node reads its own addresses. A node whose instance left the cluster does not count,
+    or it would keep the LAN closed forever.
+    """
+    return sorted(info["module_id"] for uuid, info in spokes.items()
+                  if uuid != os.environ["MODULE_UUID"] and info["present"] and not info["node_addrs"])
+
+
+def leader_redis():
+    """Privileged leader Redis that gives up after 2 seconds, with no retry: a unit start must not wait for a node that is off."""
+    kwargs = {"socket_connect_timeout": 2, "socket_timeout": 2}
+    try:
+        from redis.backoff import NoBackoff
+        from redis.retry import Retry
+        kwargs["retry"] = Retry(NoBackoff(), 0)
+    except ImportError:
+        pass
+    return agent.redis_connect(privileged=True, **kwargs)
+
+
+def publish_node_addresses(notify=True):
+    """Publish the IPv4 addresses of this node, so a hub refuses them through the LAN.
+
+    Every mode publishes: a node of a hub that became a hub stays in the list of its old hub.
+    The core copies the environment to Redis only when an action ends: write the key there too,
+    so the hub reads it when spoke-changed comes. The last value stays if none can be read.
+    Never raise: a unit calls this before it starts.
+    """
+    try:
+        cluster_net = agent.redis_connect(use_replica=True).get("cluster/network") or ""
+        vpn_nets = [ipaddress.ip_network(net, strict=False)
+                    for net in (cluster_net, users_network(), os.environ.get("OVPN_SPOKE_IP", "")) if net]
+        addrs = " ".join(node_addresses(vpn_nets))
+        if not addrs or (addrs == os.environ.get("OVPN_NODE_ADDRS") and not os.path.exists(ADDRS_PENDING)):
+            return
+        # Before the environment: a process killed in between must still send the value later
+        open(ADDRS_PENDING, "w").close()
+        agent.set_env("OVPN_NODE_ADDRS", addrs)
+        rdb = leader_redis()
+        rdb.hset(f"module/{os.environ['MODULE_ID']}/environment", "OVPN_NODE_ADDRS", addrs)
+        if notify:
+            rdb.publish(f"{os.environ['AGENT_ID']}/event/spoke-changed", json.dumps({
+                "module_id": os.environ["MODULE_ID"],
+                "module_uuid": os.environ["MODULE_UUID"],
+                "hub": current_hub(rdb) if mode() == "spoke" else "",
+            }))
+        # The units of a hub start together: another one may have sent it and removed the marker
+        try:
+            os.unlink(ADDRS_PENDING)
+        except FileNotFoundError:
+            pass
+    except Exception as exc:
+        log(agent.SD_WARNING + f"cannot publish the addresses of this node, it retries at the next start, save or event: {exc}")
 
 
 def connected_spokes():
@@ -687,14 +787,20 @@ def write_server_runtime(rdb, skip_module=""):
         push_routes.append(f"{ip}/255.255.255.255")
         domains.add(realm)
     full_tunnel = is_true(conf["OVPN_FULL_TUNNEL"])
+    lan = lan_networks(conf)
+    # The routes stay while the LAN is closed: a change of the pushed options drops NetworkManager routes
     save_json(PUSH_JSON, {"dns_server": server_ip, "routes": push_routes, "domains": sorted(domains),
-                          "full_tunnel": full_tunnel})
+                          "full_tunnel": full_tunnel, "lan_routes": lan, "hub_addresses": hub_addresses(vpn_host)})
     cluster_net = rdb.get("cluster/network") or ""
     vpn_nets = [net, link["s2s"]] + ([ipaddress.ip_network(cluster_net, strict=False)] if cluster_net else [])
+    blockers = lan_blockers(spokes) if lan else []
+    if blockers:
+        log(agent.SD_WARNING + "the LAN stays closed, these nodes did not publish their addresses: " + " ".join(blockers))
     write_if_changed(FIREWALL_ENV, env_text({
-        "FW_NODE_ADDRS": " ".join(node_addresses(vpn_nets)),
+        "FW_NODE_ADDRS": " ".join(firewall_node_addrs(node_addresses(vpn_nets), lan, spokes, dcs)),
         "FW_CLUSTER_NETWORK": cluster_net,
         "FW_VPN_NETWORK": net.with_prefixlen,
+        "FW_LAN_NETWORKS": "" if blockers else " ".join(lan),
     }))
 
     server_env = {
@@ -737,8 +843,48 @@ def write_server_runtime(rdb, skip_module=""):
     return changed
 
 
+def firewall_node_addrs(own, lan, spokes, dcs):
+    """Addresses the users never reach through the exit: this node, and the other nodes and DCs inside the LAN.
+
+    Empty when the addresses of this node are not known: the exit then stays closed.
+    """
+    if not own:
+        return []
+    nets = [ipaddress.ip_network(cidr) for cidr in lan]
+    others = [addr for info in spokes.values() for addr in info["node_addrs"]] + [dc[2] for dc in dcs]
+    inside = set()
+    for addr in others:
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            continue
+        if any(ip in lan_net for lan_net in nets):
+            inside.add(ip)
+    return [str(addr) for addr in sorted({ipaddress.ip_address(a) for a in own} | inside)]
+
+
+def hub_addresses(vpn_host):
+    """Addresses of the server a user at the office reaches: the main address of the node, and the host if it is one."""
+    addrs = []
+    try:
+        # No packet leaves: the kernel only tells the source address of the default route
+        out = subprocess.run(["ip", "-j", "-4", "route", "get", "192.0.2.1"], capture_output=True, text=True, check=True).stdout
+        src = json.loads(out)[0].get("prefsrc")
+        if src:
+            addrs.append(src)
+    except (OSError, subprocess.CalledProcessError, ValueError, IndexError) as exc:
+        log(agent.SD_WARNING + f"cannot read the main address of the node: {exc}")
+    try:
+        host = str(ipaddress.ip_address(vpn_host))
+        if host not in addrs:
+            addrs.append(host)
+    except ValueError:
+        pass
+    return addrs
+
+
 def node_addresses(vpn_nets):
-    """IPv4 addresses of the node, sorted, without loopback. Empty if they cannot be read: the exit then stays closed.
+    """IPv4 addresses of the node, sorted, without loopback. Empty if they cannot be read: the hub then closes its exit.
 
     vpn_nets are the cluster, user and link networks. Their tun and wg0 addresses exist before
     the node gets its own, so a list with none outside them is empty too.
@@ -746,13 +892,13 @@ def node_addresses(vpn_nets):
     try:
         ifaces = json.loads(subprocess.run(["ip", "-j", "-4", "addr"], capture_output=True, text=True, check=True).stdout)
     except (OSError, subprocess.CalledProcessError, ValueError) as exc:
-        log(agent.SD_WARNING + f"cannot read the addresses of the node, the Internet exit stays closed: {exc}")
+        log(agent.SD_WARNING + f"cannot read the addresses of the node: {exc}")
         return []
     # 127.0.0.0/8 is refused by its range already
     addrs = {ipaddress.ip_address(info["local"]) for iface in ifaces for info in iface.get("addr_info", [])
              if "local" in info and not ipaddress.ip_address(info["local"]).is_loopback}
     if not any(all(addr not in vpn_net for vpn_net in vpn_nets) for addr in addrs):
-        log(agent.SD_WARNING + "the node has no address of its own yet, the Internet exit stays closed")
+        log(agent.SD_WARNING + "the node has no address of its own yet")
         return []
     return [str(addr) for addr in sorted(addrs)]
 
@@ -783,11 +929,12 @@ def write_s2s_runtime(link, spokes, dcs_by_spoke):
     return {"openvpn-s2s.service"} if write_if_changed(S2S_ENV, env_text(s2s_env)) else set()
 
 
-def apply_runtime(changed):
+def apply_runtime(changed, strict=False):
     """Restart what must restart, and let the resolver read its lists again.
 
     The user server never restarts here: the admin may be connected through it. Its routes and
     domains apply at the next session, and server.env only changes with configure-module.
+    With strict, a failed reload of the rules ends the process: a save must not look done.
     """
     # A unit writes the runtime files before it starts: it would wait for our lock forever
     unlock_state()
@@ -797,7 +944,14 @@ def apply_runtime(changed):
         subprocess.run(["systemctl", "--user", "reload", DNS_UNIT], check=False)
         # Always reload: a start of openvpn-spoke may have written firewall.env before the pod read it
         if server_running() and podman_exec("ovpn-firewall", check=False).returncode != 0:
-            log(agent.SD_WARNING + "cannot reload the forward rules of the hub pod: the old rules stay")
+            status = firewall_status()
+            message = ("cannot reload the forward rules of the hub pod. The old rules may still be loaded, so a removed "
+                       f"network may still be open: loaded now, Internet {status['exit']}, LAN {status['lan']}. "
+                       "Read the ovpn-firewall error above, then save the settings again")
+            if strict:
+                log(agent.SD_ERR + message)
+                sys.exit(1)
+            log(agent.SD_WARNING + message)
 
 
 def podman_exec(*args, check=True, input=None, container=CONTAINER):
@@ -814,23 +968,60 @@ def server_running():
     return subprocess.run(["systemctl", "--user", "-q", "is-active", SERVER_UNIT]).returncode == 0
 
 
-def exit_state(conf=None):
-    """State of the Internet exit of the users: "off", "open", "closed" or "unknown"."""
+def firewall_status(conf=None, blockers=()):
+    """{"exit": state, "lan": state} of the hub pod, each "open", "closed" or "unknown"."""
     conf = conf or settings()
-    if mode() != "hub" or not is_configured() or not is_true(conf["OVPN_FULL_TUNNEL"]):
-        return "off"
+    wanted = []
+    if is_true(conf["OVPN_FULL_TUNNEL"]):
+        wanted.append("exit")
+    if lan_networks(conf) and not blockers:
+        wanted.append("lan")
+    status = {"exit": "unknown", "lan": "unknown"}
     if not server_running():
-        return "unknown"
-    state = "unknown"
+        return status
     for attempt in range(2):
         if attempt:
             # The base rules and the exit load one after the other: a read in between sees it closed
             time.sleep(1)
         proc = podman_exec("ovpn-firewall", "status", check=False)
-        state = proc.stdout.strip() if proc.returncode == 0 else "unknown"
-        if state != "closed":
+        try:
+            read = json.loads(proc.stdout) if proc.returncode == 0 else {}
+        except ValueError:
+            read = {}
+        status = {part: read.get(part) if read.get(part) in ("open", "closed") else "unknown" for part in status}
+        if all(status[part] != "closed" for part in wanted):
             break
-    return state if state in ("open", "closed") else "unknown"
+    return status
+
+
+def exit_state(conf=None, status=None):
+    """State of the Internet exit of the users, as loaded: "off", "open", "closed" or "unknown".
+
+    With full_tunnel off it is "open" while the rules still accept the Internet, after a failed reload.
+    """
+    conf = conf or settings()
+    if mode() != "hub" or not is_configured():
+        return "off"
+    state = (status or firewall_status(conf))["exit"]
+    if not is_true(conf["OVPN_FULL_TUNNEL"]):
+        return "open" if state == "open" else "off"
+    return state
+
+
+def lan_state(conf=None, blockers=(), status=None):
+    """State of the LAN access of the users, as loaded: "off", "open", "closed" or "unknown".
+
+    With an empty list it is "open" while the rules still accept a network, after a failed reload.
+    """
+    conf = conf or settings()
+    if mode() != "hub" or not is_configured():
+        return "off"
+    state = (status or firewall_status(conf, blockers))["lan"]
+    if not lan_networks(conf):
+        return "open" if state == "open" else "off"
+    if blockers and state != "open":
+        return "closed"
+    return state
 
 
 def pki_list():

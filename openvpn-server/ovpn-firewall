@@ -9,9 +9,10 @@
 # the module runs it with podman exec when a list changes.
 # The base lets a user open a connection to a node, and nothing else: users never reach
 # each other, and a node never opens a connection to a user.
-# The exit, with OVPN_FULL_TUNNEL on, lets a user reach the Internet from the hub node.
+# The exit lets a user reach the networks of FW_LAN_NETWORKS, and with OVPN_FULL_TUNNEL on
+# the Internet, from the hub node.
 #   ovpn-firewall           load the rules
-#   ovpn-firewall status    print the state of the exit: open, closed or unknown
+#   ovpn-firewall status    print one JSON line: {"exit": state, "lan": state}, each open, closed or unknown
 # Each part is one nft transaction: a failed exit never removes the access to the nodes.
 
 set -u
@@ -25,12 +26,18 @@ log() {
 
 if [ "${1:-}" = "status" ]; then
     if ! rules=$(nft list chain inet roadwarrior exit 2>/dev/null); then
-        echo unknown
-    elif echo "${rules}" | grep -q 'exit_accepted.* accept'; then
-        echo open
-    else
-        echo closed
+        echo '{"exit": "unknown", "lan": "unknown"}'
+        exit 0
     fi
+    internet_state=closed
+    lan_state=closed
+    if echo "${rules}" | grep -q 'exit_accepted.* accept'; then
+        internet_state=open
+    fi
+    if echo "${rules}" | grep -q 'lan_accepted.* accept'; then
+        lan_state=open
+    fi
+    echo "{\"exit\": \"${internet_state}\", \"lan\": \"${lan_state}\"}"
     exit 0
 fi
 
@@ -52,6 +59,7 @@ if ! err=$(nft -f - 2>&1 <<EOF
 table ${TABLE} {
     counter exit_accepted {}
     counter exit_blocked {}
+    counter lan_accepted {}
     chain forward {
         type filter hook forward priority filter; policy drop;
     }
@@ -68,6 +76,10 @@ table ${TABLE} {
 EOF
 ); then
     log "cannot load the base rules: ${err}"
+    # The old exit may still accept a network removed from the list
+    if ! err=$(nft flush chain inet roadwarrior exit 2>&1); then
+        log "cannot close the exit: ${err}"
+    fi
     exit 1
 fi
 
@@ -78,22 +90,42 @@ close_exit() {
     fi
 }
 
-if [ "${OVPN_FULL_TUNNEL:-}" != "True" ]; then
+lan_networks=$(echo "${FW_LAN_NETWORKS:-}" | sed 's/^ *//; s/ *$//; s/  */, /g')
+
+if [ "${OVPN_FULL_TUNNEL:-}" != "True" ] && [ -z "${lan_networks}" ]; then
     close_exit
     exit 0
 fi
 
 if [ -z "${FW_NODE_ADDRS:-}" ] || [ -z "${FW_VPN_NETWORK:-}" ]; then
-    log "the addresses of the node are not known: the exit stays closed"
+    log "the addresses of the node are not known: the exit and the LAN stay closed"
     close_exit
     exit 0
 fi
 
 others="{ \"${RW_TUN}\", \"${S2S_TUN}\", \"lo\" }"
+special="{ 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 }"
+reply="iifname != ${others} oifname \"${RW_TUN}\""
 # The cluster VPN holds the node address on wg0: it cannot share the set of the node addresses
 cluster_rule=""
+cluster_reply=""
 if [ -n "${FW_CLUSTER_NETWORK:-}" ]; then
     cluster_rule="iifname \"${RW_TUN}\" ip daddr ${FW_CLUSTER_NETWORK} counter name exit_blocked reject"
+    cluster_reply="${reply} ip saddr ${FW_CLUSTER_NETWORK} drop"
+fi
+# A reply is accepted only from what is open now: a device of a removed network that keeps
+# sending would refresh its conntrack entry forever
+lan_rule=""
+lan_reply=""
+if [ -n "${lan_networks}" ]; then
+    lan_rule="iifname \"${RW_TUN}\" oifname != ${others} ip saddr ${FW_VPN_NETWORK} ip daddr { ${lan_networks} } counter name lan_accepted accept"
+    lan_reply="${reply} ip saddr { ${lan_networks} } ct state established,related accept"
+fi
+internet_rule=""
+internet_reply=""
+if [ "${OVPN_FULL_TUNNEL:-}" = "True" ]; then
+    internet_rule="iifname \"${RW_TUN}\" oifname != ${others} ip saddr ${FW_VPN_NETWORK} counter name exit_accepted accept"
+    internet_reply="${reply} ip saddr != ${special} ct state established,related accept"
 fi
 node_addrs=$(echo "${FW_NODE_ADDRS}" | sed 's/  */, /g')
 
@@ -112,11 +144,15 @@ flush set ${TABLE} node_addrs
 add element ${TABLE} node_addrs { ${node_addrs} }
 table ${TABLE} {
     chain exit {
-        iifname != ${others} oifname "${RW_TUN}" ct state established,related accept
+        ${reply} ip saddr @node_addrs drop
+        ${cluster_reply}
+        ${lan_reply}
+        ${internet_reply}
         iifname "${RW_TUN}" ip daddr @node_addrs counter name exit_blocked reject
         ${cluster_rule}
-        iifname "${RW_TUN}" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 } counter name exit_blocked reject
-        iifname "${RW_TUN}" oifname != ${others} ip saddr ${FW_VPN_NETWORK} counter name exit_accepted accept
+        ${lan_rule}
+        iifname "${RW_TUN}" ip daddr ${special} counter name exit_blocked reject
+        ${internet_rule}
     }
     chain exit_nat {
         iifname "${RW_TUN}" oifname != ${others} ip saddr ${FW_VPN_NETWORK} masquerade
@@ -124,7 +160,7 @@ table ${TABLE} {
 }
 EOF
 ); then
-    log "cannot open the exit, it stays closed: ${err}"
+    log "cannot open the exit, the LAN and the Internet stay closed: ${err}"
     close_exit
 fi
 exit 0

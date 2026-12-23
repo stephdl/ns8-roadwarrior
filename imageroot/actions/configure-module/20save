@@ -47,6 +47,10 @@ agent.set_env("OVPN_TOTP_REQUIRED", str(bool(request.get("totp_required")) and p
 # A request without it keeps the saved value: a node of a hub and older callers never send it
 if "full_tunnel" in request:
     agent.set_env("OVPN_FULL_TUNNEL", str(bool(request["full_tunnel"])))
+if "lan_networks" in request:
+    # 10validate checked the list: only the duplicates go
+    lan, _ = om.check_lan_networks(request["lan_networks"], [])
+    agent.set_env("OVPN_LAN_NETWORKS", " ".join(lan))
 agent.bind_user_domains([domain] if domain else [])
 
 # The nodes join on the cluster VPN address of this node, on a port of the node allocator

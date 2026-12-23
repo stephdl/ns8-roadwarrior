@@ -22,6 +22,8 @@ import agent
 import ovpn_module as om
 
 conf = om.settings()
+# Before the validation: a spoke that stays stopped must still not keep the LAN of its hub closed
+om.publish_node_addresses()
 if om.mode() == "spoke" and not om.join_is_mine():
     # Two nodes with one certificate would kick each other off the link: the clone joins on its own
     om.forget_join()
@@ -43,6 +45,7 @@ else:
         "expose_samba": om.is_true(conf["OVPN_EXPOSE_SAMBA"]),
         "expose_ssh": om.is_true(conf["OVPN_EXPOSE_SSH"]),
         "full_tunnel": om.is_true(conf["OVPN_FULL_TUNNEL"]),
+        "lan_networks": om.lan_networks(conf),
     }
 # Errors an original instance on the same node causes, and that its removal clears:
 # its tun holds the network or the link address. A missing hub comes back with a restore of the hub.

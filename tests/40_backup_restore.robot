@@ -2,9 +2,12 @@
 Documentation    Backup and in place restore keep the PKI and the accounts
 Resource    roadwarrior.resource
 
+*** Variables ***
+${LAN_NETWORK}    192.168.141.0/24
+
 *** Test Cases ***
-Turn on the full tunnel before the backup
-    ${config} =    Configuration    certificate_password    rwci.test    full_tunnel=true
+Turn on the full tunnel and list a LAN before the backup
+    ${config} =    Configuration    certificate_password    rwci.test    full_tunnel=true    lan_networks=["${LAN_NETWORK}"]
     Run module action    configure-module    ${config}
 
 Record the PKI before the backup
@@ -77,6 +80,12 @@ Check if the restore keeps the full tunnel
     Should Be Equal    ${config}[full_tunnel]    ${TRUE}
     Wait Until Keyword Succeeds    30 seconds    3 seconds    Exit rules are loaded
 
+Check if the restore keeps the LAN networks
+    Wait Until Keyword Succeeds    120 seconds    5 seconds    Server is running
+    ${config} =    Run task    module/${module_id}/get-configuration    {}
+    Should Be Equal    ${config}[lan_networks]    ${{ [$LAN_NETWORK] }}
+    Wait Until Keyword Succeeds    60 seconds    3 seconds    LAN is open
+
 Check if the restore keeps the VPN address of the account
     Wait Until Keyword Succeeds    120 seconds    5 seconds    Server is running
     ${address} =    Saved address of    rwci
@@ -106,3 +115,7 @@ Exit rules are loaded
     Should Contain    ${output}    accept
     ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server nft list chain inet roadwarrior exit_nat
     Should Contain    ${output}    masquerade
+
+LAN is open
+    ${config} =    Run task    module/${module_id}/get-configuration    {}
+    Should Be Equal    ${config}[lan_state]    open

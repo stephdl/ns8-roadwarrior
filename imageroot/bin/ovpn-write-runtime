@@ -13,4 +13,6 @@ import ovpn_module as om
 # Both directories are mounted in the containers, podman refuses a missing one
 os.makedirs(om.RUNTIME_DIR, exist_ok=True)
 os.makedirs("secrets", mode=0o700, exist_ok=True)
+# The addresses of the node may have changed since the last start
+om.publish_node_addresses()
 om.write_runtime()

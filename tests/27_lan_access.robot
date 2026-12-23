@@ -1,0 +1,518 @@
+*** Settings ***
+Documentation    Networks behind the hub: closed by default, open only to the listed ones, the nodes always refused
+Resource    roadwarrior.resource
+Suite Setup       Create the test LANs
+Suite Teardown    Clean up the LAN test
+# A lost SSH connection must fail the case, not hold the CI: the teardowns have timeouts of their own
+Test Timeout      8 minutes
+
+*** Variables ***
+# Two LANs in network namespaces behind veth pairs: the node holds .1 of each
+${LAN}              192.168.141.0/24
+${LAN_ROUTE}        route 192.168.141.0 255.255.255.0
+${NODE_LAN_IP}      192.168.141.1
+${DEVICE}           192.168.141.2
+${SPOKE_DEVICE}     192.168.141.3
+${OTHER_LAN}        192.168.142.0/24
+${OTHER_ROUTE}      route 192.168.142.0 255.255.255.0
+${OTHER_NODE_IP}    192.168.142.1
+${OTHER_DEVICE}     192.168.142.2
+${DEVICE_PORT}      8088
+${STREAM_PORT}      9999
+${INTERNET}         1.1.1.1
+${EXIT_CHECK}       nc -z -w 5 1.1.1.1 443 && echo EXIT_OPEN || echo EXIT_CLOSED
+${TRAEFIK_CHECK}    wget -q --no-check-certificate -T 10 -O /dev/null -S https://10.66.1.2/ 2>&1 | head -1
+${ADDR_SPOKE}       roadwarrior998
+${ADDR_UUID}        00000000-0000-0000-0000-000000000998
+${MUTE_SPOKE}       roadwarrior997
+${MUTE_UUID}        00000000-0000-0000-0000-000000000997
+
+*** Test Cases ***
+Check if an empty list keeps the LAN closed
+    Save LAN settings    []    false
+    ${config} =    LAN state is    off
+    Should Be Empty    ${config}[lan_networks]
+    Should Be Empty    ${config}[lan_blocked_by]
+    Connect kept client    lan1
+    ${pushed} =    Pushed options
+    Should Not Contain    ${pushed}    ${LAN_ROUTE}
+    # The client routes the LAN itself: only the hub can stop it
+    In client    ip route replace ${LAN} dev tun0
+    LAN address is closed    ${DEVICE}    ${DEVICE_PORT}
+    Remove kept client
+    Save LAN settings    []    true
+    LAN state is    off
+    Connect kept client    lan1
+    ${pushed} =    Pushed options
+    Should Not Contain    ${pushed}    ${LAN_ROUTE}
+    In client    ip route replace ${LAN} dev tun0
+    LAN address is refused    ${DEVICE}    ${DEVICE_PORT}
+    [Teardown]    Remove the client of the case
+
+Check if a listed network opens without the full tunnel
+    Save LAN settings    ["${LAN}"]    false
+    ${config} =    Wait Until Keyword Succeeds    30s    2s    LAN state is    open
+    Should Be Equal    ${config}[lan_networks]    ${{ [$LAN] }}
+    Should Be Equal    ${config}[exit_state]    off
+    Connect kept client    lan1
+    ${pushed} =    Pushed options
+    Should Contain    ${pushed}    ${LAN_ROUTE}
+    Should Not Contain    ${pushed}    ${OTHER_ROUTE}
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    In client    ip route replace ${OTHER_LAN} dev tun0
+    LAN address is refused    ${OTHER_DEVICE}    ${DEVICE_PORT}
+    In client    ip route replace ${INTERNET}/32 dev tun0
+    Internet is closed
+    [Teardown]    Remove the client of the case
+
+Check if the hub node stays refused through the LAN
+    Connect kept client    lan1
+    Node is refused through the LAN
+    ${output} =    In client    ${TRAEFIK_CHECK}
+    Should Contain    ${output}    HTTP/
+    ${marker} =    Set Variable    rwci-lan-${module_id}
+    In client    wget -q --no-check-certificate -T 10 -O /dev/null https://10.66.1.2/${marker}
+    Wait Until Keyword Succeeds    20s    2s    Traefik logged a VPN address    ${marker}
+    [Teardown]    Remove the client of the case
+
+Check if SSH through the link follows expose_ssh with a LAN listed
+    Save LAN settings    ["${LAN}"]    false    expose_ssh=true
+    Connect kept client    lan1
+    ${output} =    In client    nc -z -w 3 10.66.1.2 22 && echo SSH_OPEN || echo SSH_CLOSED
+    Should Contain    ${output}    SSH_OPEN
+    Save LAN settings    ["${LAN}"]    false
+    ${output} =    In client    nc -z -w 3 10.66.1.2 22 && echo SSH_OPEN || echo SSH_CLOSED
+    Should Contain    ${output}    SSH_CLOSED
+    # The control: the save kept the client and the link
+    Client stayed connected
+    ${output} =    In client    ${TRAEFIK_CHECK}
+    Should Contain    ${output}    HTTP/
+    [Teardown]    Remove kept client and close SSH
+
+Check if a spoke address in the LAN is refused
+    Add fake spoke    ${ADDR_SPOKE}    ${ADDR_UUID}    ${SPOKE_DEVICE}
+    Wait Until Keyword Succeeds    30s    2s    Address is in the node set    ${SPOKE_DEVICE}
+    LAN state is    open
+    Connect kept client    lan1
+    LAN address is refused    ${SPOKE_DEVICE}    ${DEVICE_PORT}
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    [Teardown]    Remove kept client and fake spoke    ${ADDR_SPOKE}
+
+Check if a spoke without addresses closes the LAN
+    Add fake spoke    ${MUTE_SPOKE}    ${MUTE_UUID}
+    ${config} =    Wait Until Keyword Succeeds    30s    2s    LAN state is    closed
+    Should Contain    ${config}[lan_blocked_by]    ${MUTE_SPOKE}
+    Connect kept client    lan1
+    LAN address is closed    ${DEVICE}    ${DEVICE_PORT}
+    ${output} =    In client    ${TRAEFIK_CHECK}
+    Should Contain    ${output}    HTTP/
+    Run module action    remove-spoke    {"module_id": "${MUTE_SPOKE}"}
+    ${config} =    Wait Until Keyword Succeeds    30s    2s    LAN state is    open
+    Should Be Empty    ${config}[lan_blocked_by]
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    [Teardown]    Remove kept client and fake spoke    ${MUTE_SPOKE}
+
+Check the same with the full tunnel on
+    Save LAN settings    ["${LAN}"]    true
+    ${config} =    Wait Until Keyword Succeeds    30s    2s    LAN state is    open
+    Should Be Equal    ${config}[exit_state]    open
+    Connect kept client    lan1
+    ${pushed} =    Pushed options
+    Should Contain    ${pushed}    ${LAN_ROUTE}
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    LAN address is refused    ${OTHER_DEVICE}    ${DEVICE_PORT}
+    ${output} =    In client    ${EXIT_CHECK}
+    Should Contain    ${output}    EXIT_OPEN
+    Node is refused through the LAN
+    ${output} =    In client    ${TRAEFIK_CHECK}
+    Should Contain    ${output}    HTTP/
+    Add fake spoke    ${ADDR_SPOKE}    ${ADDR_UUID}    ${SPOKE_DEVICE}
+    Wait Until Keyword Succeeds    30s    2s    Address is in the node set    ${SPOKE_DEVICE}
+    LAN address is refused    ${SPOKE_DEVICE}    ${DEVICE_PORT}
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    Add fake spoke    ${MUTE_SPOKE}    ${MUTE_UUID}
+    ${config} =    Wait Until Keyword Succeeds    30s    2s    LAN state is    closed
+    Should Contain    ${config}[lan_blocked_by]    ${MUTE_SPOKE}
+    Should Be Equal    ${config}[exit_state]    open
+    LAN address is refused    ${DEVICE}    ${DEVICE_PORT}
+    ${output} =    In client    ${EXIT_CHECK}
+    Should Contain    ${output}    EXIT_OPEN    a spoke without addresses must close the LAN only
+    [Teardown]    Remove kept client and fake spokes
+
+Check if the hook skips a route that would take the server into the tunnel
+    Save LAN settings    ["${LAN}"]    false
+    # The user is inside the listed LAN
+    ${output} =    Hook output for    192.168.141.50
+    Should Not Contain    ${output}    push "${LAN_ROUTE}"
+    Should Match Regexp    ${output}    (?m)^ovpn-connect: .*192\\.168\\.141\\.0/24.*'lan1'
+    # A public address gets the route
+    ${output} =    Hook output for    ${INTERNET}
+    Should Contain    ${output}    push "${LAN_ROUTE}"
+    Should Not Contain    ${output}    not pushed
+
+Check if the hook skips the LAN of the server for a user at the office
+    [Documentation]    The rule needs a hub address inside a listed network, so a private main address
+    # A comprehension cannot see the Robot variables: they come in as arguments of a lambda
+    ${private} =    Evaluate    (lambda ip: any(ip in ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))(ipaddress.ip_address($node_ip))    modules=ipaddress
+    Skip If    not ${private}    the main address of the node is public: no private LAN holds the server
+    Save LAN settings    ["${LAN}", "${node_ip}/32"]    false
+    ${office_route} =    Set Variable    route ${node_ip} 255.255.255.255
+    # A user in another private network, the office of the server
+    ${output} =    Hook output for    172.31.9.9
+    Should Contain    ${output}    push "${LAN_ROUTE}"
+    Should Not Contain    ${output}    push "${office_route}"
+    Should Match Regexp    ${output}    (?m)^ovpn-connect: .*${node_ip}/32.*'lan1'
+    ${output} =    Hook output for    ${INTERNET}
+    Should Contain    ${output}    push "${office_route}"
+    [Teardown]    Restore the LAN of the case
+
+Check if a change of the list keeps the users connected
+    Save LAN settings    ["${LAN}"]    false
+    Connect kept client    lan1
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    Start the UDP stream
+    ${id} =    Start id of the user server
+    Save LAN settings    ["${OTHER_LAN}"]    false
+    UDP stream stopped
+    ${after} =    Start id of the user server
+    Should Be Equal    ${after}    ${id}
+    Client stayed connected
+    # The client keeps the old route: the hub closes it at once
+    LAN address is refused    ${DEVICE}    ${DEVICE_PORT}
+    ${pushed} =    Pushed options
+    Should Not Contain    ${pushed}    ${OTHER_ROUTE}
+    Remove kept client
+    Connect kept client    lan1
+    ${pushed} =    Pushed options
+    Should Contain    ${pushed}    ${OTHER_ROUTE}
+    Should Not Contain    ${pushed}    ${LAN_ROUTE}
+    Device answers    ${OTHER_DEVICE}    rwci-lan142    ${OTHER_NODE_IP}
+    # A save without the field keeps the list
+    ${config} =    Configuration    certificate
+    ${config} =    Evaluate    json.dumps({k: v for k, v in json.loads($config).items() if k != "lan_networks"})    modules=json
+    Run module action    configure-module    ${config}
+    ${config} =    Run task    module/${module_id}/get-configuration    {}
+    Should Be Equal    ${config}[lan_networks]    ${{ [$OTHER_LAN] }}
+    Device answers    ${OTHER_DEVICE}    rwci-lan142    ${OTHER_NODE_IP}
+    [Teardown]    Remove kept client and the UDP stream
+
+Check if a removed network closes its open streams with the full tunnel on
+    Save LAN settings    ["${LAN}"]    true
+    Wait Until Keyword Succeeds    30s    2s    LAN state is    open
+    Connect kept client    lan1
+    Start the UDP stream
+    ${id} =    Start id of the user server
+    Save LAN settings    []    true
+    UDP stream stopped
+    ${after} =    Start id of the user server
+    Should Be Equal    ${after}    ${id}
+    Client stayed connected
+    LAN state is    off
+    LAN address is refused    ${DEVICE}    ${DEVICE_PORT}
+    ${output} =    In client    ${EXIT_CHECK}
+    Should Contain    ${output}    EXIT_OPEN
+    [Teardown]    Remove kept client and the UDP stream
+
+Check if the LAN closes when its rules cannot load
+    # Stands for a kernel without the masquerade, with the LAN alone: the node access must stay
+    Save LAN settings    ["${LAN}"]    false
+    Wait Until Keyword Succeeds    30s    2s    LAN state is    open
+    Connect kept client    lan1
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    Put File    ${CURDIR}/fake-nft.sh    /root/fake-nft.sh
+    ${rc} =    Execute Command    runagent -m ${module_id} podman exec -i openvpn-server sh -c 'nft=$(command -v nft) && mv $nft $nft.real && cat > $nft && chmod 755 $nft' < /root/fake-nft.sh
+    ...    return_rc=True    return_stdout=False
+    Should Be Equal As Integers    ${rc}    0
+    ${rc} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server ovpn-firewall
+    ...    return_rc=True    return_stdout=False
+    Should Be Equal As Integers    ${rc}    0
+    ${config} =    LAN state is    closed
+    Should Be Equal    ${config}[exit_state]    off
+    Should Be Empty    ${config}[lan_blocked_by]
+    LAN address is closed    ${DEVICE}    ${DEVICE_PORT}
+    ${output} =    In client    ${TRAEFIK_CHECK}
+    Should Contain    ${output}    HTTP/
+    Restore the real nft
+    ${rc} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server ovpn-firewall
+    ...    return_rc=True    return_stdout=False
+    Should Be Equal As Integers    ${rc}    0
+    LAN state is    open
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    [Teardown]    Remove kept client and the fake nft
+
+Check if a save fails when the rules cannot reload, and the state tells the loaded rules
+    Save LAN settings    ["${LAN}"]    false
+    Wait Until Keyword Succeeds    30s    2s    LAN state is    open
+    Connect kept client    lan1
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    # The fake refuses every change, the flush of the exit included: the old rules stay
+    Put File    ${CURDIR}/fake-nft.sh    /root/fake-nft.sh
+    ${rc} =    Execute Command    runagent -m ${module_id} podman exec -i openvpn-server sh -c 'nft=$(command -v nft) && mv $nft $nft.real && cat > $nft && chmod 755 $nft && echo writes > $nft.refuse' < /root/fake-nft.sh
+    ...    return_rc=True    return_stdout=False
+    Should Be Equal As Integers    ${rc}    0
+    ${config} =    Configuration    certificate
+    ${output}  ${rc} =    Execute Command    api-cli run module/${module_id}/configure-module --data '${config}'
+    ...    return_rc=True
+    Should Not Be Equal As Integers    ${rc}    0    the save must fail when the rules cannot reload
+    ${config} =    LAN state is    open
+    Should Be Empty    ${config}[lan_networks]
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    Restore the real nft
+    Save LAN settings    []    false
+    LAN state is    off
+    LAN address is closed    ${DEVICE}    ${DEVICE_PORT}
+    [Teardown]    Remove kept client and the fake nft
+
+*** Keywords ***
+Create the test LANs
+    [Timeout]    3 minutes
+    # The CI node may already sit on a private network: a test LAN on it would cut the SSH of the tests
+    The node does not use    ${LAN}
+    The node does not use    ${OTHER_LAN}
+    Put File    ${CURDIR}/lan-listener.py    /root/rw-lan-listener.py
+    Put File    ${CURDIR}/udp-stream.py    /root/rw-udp-stream.py
+    Create a test LAN    rwlan141    rwci141    ${NODE_LAN_IP}    ${DEVICE}    ${SPOKE_DEVICE}
+    Create a test LAN    rwlan142    rwci142    ${OTHER_NODE_IP}    ${OTHER_DEVICE}
+    # Under SELinux, python3 started by "ip netns exec" cannot read /root: systemd joins the namespace instead
+    ${rc} =    Execute Command    systemd-run --unit rwci-lan141 --collect -p NetworkNamespacePath=/run/netns/rwlan141 python3 /root/rw-lan-listener.py ${DEVICE_PORT} && systemd-run --unit rwci-lan142 --collect -p NetworkNamespacePath=/run/netns/rwlan142 python3 /root/rw-lan-listener.py ${DEVICE_PORT}
+    ...    return_rc=True    return_stdout=False
+    Should Be Equal As Integers    ${rc}    0
+    # The control of port 9100 needs a listener: the node may run none
+    ${started} =    Execute Command    if ss -Hltn 'sport = :9100' | grep -q .; then echo no; else systemd-run --unit rwci-node9100 --collect python3 /root/rw-lan-listener.py 9100 ${NODE_LAN_IP} >/dev/null 2>&1 && echo yes; fi
+    Should Be True    $started in ("yes", "no")    the listener of port 9100 did not start
+    Service answers    rwci-lan141    ${DEVICE}    ${DEVICE_PORT}
+    Service answers    rwci-lan141    ${SPOKE_DEVICE}    ${DEVICE_PORT}
+    Service answers    rwci-lan142    ${OTHER_DEVICE}    ${DEVICE_PORT}
+    Service answers    rwci-node9100    ${NODE_LAN_IP}    9100    running=${{ $started == "yes" }}
+    Run module action    add-account    {"name": "lan1"}
+    Save profile    lan1
+
+The node does not use
+    [Arguments]    ${network}
+    ${used} =    Execute Command    ip -4 -o addr show | awk '{print $4}'; ip -4 route show table all | awk '{print ($1 ~ /^[0-9]/) ? $1 : $2}'
+    # A comprehension cannot see the Robot variables: they come in as arguments of a lambda
+    ${overlaps} =    Evaluate    (lambda used, net: sorted({n for n in used if re.match(r"[0-9.]+(/[0-9]+)?$", n) and ipaddress.ip_network(n, strict=False).overlaps(net)}))($used.split(), ipaddress.ip_network($network))    modules=ipaddress,re
+    Should Be Empty    ${overlaps}    the node already uses ${overlaps}, inside the test LAN ${network}: creating it would cut the connection of the tests. Pick another network for the test LANs.
+
+Service answers
+    [Documentation]    The unit runs and its address answers from the node, else the message carries the journal of the unit
+    [Arguments]    ${unit}    ${address}    ${port}    ${running}=${True}
+    ${answers} =    Run Keyword And Return Status    Wait Until Keyword Succeeds    10s    1s    Port answers from the node    ${unit}    ${address}    ${port}    ${running}
+    IF    not ${answers}    Fail with the journal of    ${unit}    ${address}:${port} does not answer from the node
+
+Port answers from the node
+    [Arguments]    ${unit}    ${address}    ${port}    ${running}
+    IF    ${running}
+        ${rc} =    Execute Command    systemctl is-active -q ${unit}    return_rc=True    return_stdout=False
+        Should Be Equal As Integers    ${rc}    0    ${unit} is not active
+    END
+    ${rc} =    Execute Command    timeout 3 bash -c '</dev/tcp/${address}/${port}'    return_rc=True    return_stdout=False
+    Should Be Equal As Integers    ${rc}    0    ${address}:${port} is closed
+
+Fail with the journal of
+    [Arguments]    ${unit}    ${message}
+    ${journal} =    Execute Command    systemctl is-active ${unit}; journalctl -u ${unit} --no-pager -n 30 -o short-iso 2>&1
+    Fail    ${message}. State and journal of ${unit}:\n${journal}
+
+Create a test LAN
+    [Arguments]    ${netns}    ${link}    ${node_address}    @{devices}
+    ${rc} =    Execute Command    ip netns add ${netns} && ip link add ${link} type veth peer name eth0 netns ${netns} && ip addr add ${node_address}/24 dev ${link} && ip link set ${link} up && ip -n ${netns} link set lo up && ip -n ${netns} link set eth0 up
+    ...    return_rc=True    return_stdout=False
+    Should Be Equal As Integers    ${rc}    0
+    FOR    ${device}    IN    @{devices}
+        ${rc} =    Execute Command    ip -n ${netns} addr add ${device}/24 dev eth0
+        ...    return_rc=True    return_stdout=False
+        Should Be Equal As Integers    ${rc}    0
+    END
+
+Clean up the LAN test
+    [Timeout]    5 minutes
+    Remove kept client
+    Restore the real nft
+    Remove fake spoke    ${ADDR_SPOKE}
+    Remove fake spoke    ${MUTE_SPOKE}
+    ${config} =    Configuration    certificate
+    Execute Command    api-cli run module/${module_id}/configure-module --data '${config}'
+    Execute Command    api-cli run module/${module_id}/remove-account --data '{"name": "lan1"}'
+    Execute Command    systemctl stop rwci-lan141 rwci-lan142 rwci-node9100 rwci-udp141
+    Execute Command    ip netns del rwlan141; ip netns del rwlan142; ip link del rwci141; ip link del rwci142
+    Execute Command    rm -f /root/rw-lan1.ovpn /root/rw-lan-listener.py /root/rw-udp-stream.py /root/fake-nft.sh
+    Nothing of the LAN test is left
+
+Nothing of the LAN test is left
+    ${output} =    Execute Command    ip netns list | grep -c '^rwlan'; ip -o link show | grep -c ' rwci14[12]'; ip -4 route show | grep -c '^192\\.168\\.14[12]\\.'
+    Should Be Equal    ${output}    0\n0\n0    a namespace, a link or a route of the test is left
+    ${output} =    Execute Command    systemctl list-units --all --no-legend 'rwci-*' | grep -c .
+    Should Be Equal    ${output}    0    a listener of the test is left
+    ${accounts} =    Run module action    list-accounts
+    Should Not Contain    ${accounts}    "lan1"
+    ${spokes} =    Run module action    list-spokes
+    Should Not Contain    ${spokes}    ${ADDR_SPOKE}
+    Should Not Contain    ${spokes}    ${MUTE_SPOKE}
+    ${config} =    Run task    module/${module_id}/get-configuration    {}
+    Should Be Empty    ${config}[lan_networks]
+
+Save LAN settings
+    [Arguments]    ${networks}    ${full_tunnel}    ${expose_ssh}=false
+    ${config} =    Configuration    certificate    expose_ssh=${expose_ssh}    full_tunnel=${full_tunnel}    lan_networks=${networks}
+    Run module action    configure-module    ${config}
+    Wait Until Keyword Succeeds    60s    3s    Server is running
+
+LAN state is
+    [Arguments]    ${state}
+    ${config} =    Run task    module/${module_id}/get-configuration    {}
+    Should Be Equal    ${config}[lan_state]    ${state}
+    RETURN    ${config}
+
+Port is open from the pod
+    [Documentation]    The control of a refusal: the pod reaches the port without the forward filter
+    [Arguments]    ${address}    ${port}
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server sh -c 'nc -z -w 3 ${address} ${port} && echo PORT_OPEN || echo PORT_CLOSED'
+    Should Contain    ${output}    PORT_OPEN    ${address}:${port} is closed even without the filter: the refusal would prove nothing
+
+LAN address is refused
+    [Documentation]    Rejected by the exit rules, with the exit_blocked counter
+    [Arguments]    ${address}    ${port}
+    Port is open from the pod    ${address}    ${port}
+    Address is refused    ${address}    ${port}
+
+LAN address is closed
+    [Documentation]    Closed without a refusal counter: no exit rule may take it, so the policy drops it
+    [Arguments]    ${address}    ${port}
+    Port is open from the pod    ${address}    ${port}
+    ${before} =    Exit counter    lan_accepted
+    ${output} =    In client    nc -z -w 3 ${address} ${port} && echo PORT_OPEN || echo PORT_CLOSED
+    Should Contain    ${output}    PORT_CLOSED    ${address}:${port} must be closed
+    ${after} =    Exit counter    lan_accepted
+    Should Be Equal    ${after}    ${before}
+
+Internet is closed
+    Port is open from the pod    ${INTERNET}    443
+    ${output} =    In client    ${EXIT_CHECK}
+    Should Contain    ${output}    EXIT_CLOSED
+
+Node is refused through the LAN
+    LAN address is refused    ${NODE_LAN_IP}    22
+    LAN address is refused    ${NODE_LAN_IP}    9100
+
+Device answers
+    [Documentation]    The client reaches the device through the lan_accepted rule, and the device sees ${source}
+    [Arguments]    ${address}    ${unit}    ${source}
+    ${before} =    Exit counter    lan_accepted
+    ${peers} =    Peers seen by    ${unit}
+    ${output} =    In client    nc -z -w 3 ${address} ${DEVICE_PORT} && echo PORT_OPEN || echo PORT_CLOSED
+    Should Contain    ${output}    PORT_OPEN    ${address} must answer
+    ${after} =    Exit counter    lan_accepted
+    Should Be True    ${after} > ${before}    ${address} did not hit the lan_accepted counter
+    Wait Until Keyword Succeeds    10s    1s    New peer seen by    ${unit}    ${peers}    ${source}
+
+Peers seen by
+    [Arguments]    ${unit}
+    ${output} =    Execute Command    journalctl -u ${unit} -o cat | grep '^peer '
+    ${peers} =    Evaluate    $output.splitlines()
+    RETURN    ${peers}
+
+New peer seen by
+    [Arguments]    ${unit}    ${before}    ${source}
+    ${peers} =    Peers seen by    ${unit}
+    ${new} =    Evaluate    $peers[len($before):]
+    Should Not Be Empty    ${new}    the device logged no connection
+    Should Be Equal    ${new}[-1]    peer ${source}
+
+Address is in the node set
+    [Arguments]    ${address}
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server nft list set inet roadwarrior node_addrs
+    Should Contain    ${output}    ${address}
+
+Add fake spoke
+    [Documentation]    A single node has no other roadwarrior instance: the hub signs for a fake one
+    [Arguments]    ${fake_id}    ${uuid}    ${addresses}=${EMPTY}
+    ${node_id} =    Module environment    NODE_ID
+    ${published} =    Set Variable If    $addresses    OVPN_NODE_ADDRS '${addresses}'    ${EMPTY}
+    ${rc} =    Execute Command    redis-cli hset cluster/module_node ${fake_id} ${node_id} && redis-cli hset module/${fake_id}/environment MODULE_UUID ${uuid} NODE_ID ${node_id} ${published}
+    ...    return_rc=True    return_stdout=False
+    Should Be Equal As Integers    ${rc}    0
+    ${csr} =    Execute Command    openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes -keyout /dev/null -subj /CN=${uuid} 2>/dev/null | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))'
+    Run module action    add-spoke    {"module_id": "${fake_id}", "csr": ${csr}}
+
+Remove fake spoke
+    [Arguments]    ${fake_id}
+    Execute Command    api-cli run module/${module_id}/remove-spoke --data '{"module_id": "${fake_id}"}'
+    Execute Command    redis-cli hdel cluster/module_node ${fake_id}; redis-cli del module/${fake_id}/environment
+
+Remove kept client and fake spoke
+    [Timeout]    2 minutes
+    [Arguments]    ${fake_id}
+    Remove kept client
+    Remove fake spoke    ${fake_id}
+
+Remove kept client and fake spokes
+    [Timeout]    2 minutes
+    Remove kept client
+    Remove fake spoke    ${ADDR_SPOKE}
+    Remove fake spoke    ${MUTE_SPOKE}
+
+Remove kept client and the fake nft
+    [Timeout]    2 minutes
+    Remove kept client
+    Restore the real nft
+    Execute Command    rm -f /root/fake-nft.sh
+    Execute Command    runagent -m ${module_id} podman exec openvpn-server ovpn-firewall
+
+Hook output for
+    [Documentation]    Log lines and options of the connect hook for lan1, run by hand from ${trusted_ip}
+    [Arguments]    ${trusted_ip}
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec -e common_name=lan1 -e trusted_ip=${trusted_ip} openvpn-server sh -c 'f=$(mktemp) && /usr/local/bin/ovpn-connect $f 2>&1 >/dev/null; cat $f; rm -f $f'
+    # Proves the hook wrote the options: an empty output would pass any Should Not Contain
+    Should Contain    ${output}    push "dhcp-option DNS
+    RETURN    ${output}
+
+Remove kept client and close SSH
+    [Timeout]    2 minutes
+    Remove kept client
+    Save LAN settings    ["${LAN}"]    false
+
+Start the UDP stream
+    [Documentation]    The device streams to the kept client for 2 minutes, through the replies of one flow the client opened
+    ${rc} =    Execute Command    systemd-run --unit rwci-udp141 --collect -p NetworkNamespacePath=/run/netns/rwlan141 python3 /root/rw-udp-stream.py device ${STREAM_PORT} 120 && podman cp /root/rw-udp-stream.py rw-client:/tmp/udp-stream.py && podman exec -d rw-client python3 /tmp/udp-stream.py client ${DEVICE} ${STREAM_PORT} /tmp/stream
+    ...    return_rc=True    return_stdout=False
+    Should Be Equal As Integers    ${rc}    0
+    # The control: the stream arrives and keeps arriving before the change
+    ${arrives} =    Run Keyword And Return Status    Wait Until Keyword Succeeds    20s    1s    UDP stream received more than    0
+    IF    not ${arrives}    Fail with the journal of    rwci-udp141    the stream of the device never reached the client
+    ${count} =    UDP datagrams received
+    Wait Until Keyword Succeeds    5s    1s    UDP stream received more than    ${count}
+
+UDP datagrams received
+    ${output} =    In client    cat /tmp/stream 2>/dev/null | wc -l
+    ${count} =    Convert To Integer    ${output.strip()}
+    RETURN    ${count}
+
+UDP stream received more than
+    [Arguments]    ${count}
+    ${now} =    UDP datagrams received
+    Should Be True    ${now} > ${count}    no new datagram of the stream
+
+UDP stream stopped
+    [Documentation]    The device still sends, and no datagram reaches the client during 3 seconds, 15 at its rate
+    ${active} =    Execute Command    systemctl is-active rwci-udp141
+    Should Be Equal    ${active}    active    the device stopped sending: the check would prove nothing
+    ${before} =    UDP datagrams received
+    Sleep    3s
+    ${after} =    UDP datagrams received
+    Should Be Equal    ${after}    ${before}    the stream of the device goes on after the change
+    ${active} =    Execute Command    systemctl is-active rwci-udp141
+    Should Be Equal    ${active}    active    the device stopped sending: the check would prove nothing
+
+Remove kept client and the UDP stream
+    [Timeout]    2 minutes
+    Remove kept client
+    Execute Command    systemctl stop rwci-udp141
+
+Remove the client of the case
+    [Timeout]    1 minute
+    Remove kept client
+
+Restore the LAN of the case
+    [Timeout]    2 minutes
+    Save LAN settings    ["${LAN}"]    false

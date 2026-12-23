@@ -63,6 +63,12 @@ if not link["s2s"].is_private:
     om.fail_validation("network", request["network"], "link_not_private")
 if overlaps_node(link["supernet"]):
     om.fail_validation("network", request["network"], "network_overlap")
+# An omitted list keeps the saved one: it must still fit the new VPN network
+cluster_net = rdb.get("cluster/network")
+vpn_nets = [link["supernet"]] + ([ipaddress.ip_network(cluster_net, strict=False)] if cluster_net else [])
+_, lan_error = om.check_lan_networks(request.get("lan_networks", om.lan_networks()), vpn_nets)
+if lan_error:
+    om.fail_validation("lan_networks", *lan_error)
 # The nodes keep their address of the link until they join again
 if request["network"] != om.settings()["OVPN_NETWORK"] and any(spoke != os.environ["MODULE_UUID"] for spoke in om.load_spokes()):
     om.fail_validation("network", request["network"], "hub_has_spokes")

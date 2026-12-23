@@ -45,8 +45,9 @@ Validation error of
     RETURN    ${error}
 
 Configuration
-    [Arguments]    ${auth_mode}    ${user_domain}=    ${expose_ssh}=false    ${full_tunnel}=false
-    RETURN    {"host": "${node_ip}", "port": 11950, "network": "10.66.0.0/24", "auth_mode": "${auth_mode}", "user_domain": "${user_domain}", "totp_required": false, "expose_samba": false, "expose_ssh": ${expose_ssh}, "full_tunnel": ${full_tunnel}}
+    [Documentation]    ${lan_networks} is a JSON list
+    [Arguments]    ${auth_mode}    ${user_domain}=    ${expose_ssh}=false    ${full_tunnel}=false    ${lan_networks}=[]
+    RETURN    {"host": "${node_ip}", "port": 11950, "network": "10.66.0.0/24", "auth_mode": "${auth_mode}", "user_domain": "${user_domain}", "totp_required": false, "expose_samba": false, "expose_ssh": ${expose_ssh}, "full_tunnel": ${full_tunnel}, "lan_networks": ${lan_networks}}
 
 Save profile
     [Arguments]    ${name}
@@ -171,3 +172,19 @@ Address is saved
     [Arguments]    ${name}    ${address}
     ${output} =    Saved address of    ${name}
     Should Be True    $output.split(",")[:2] == [$name, $address]    ${name} is not saved with ${address}: ${output}
+
+Address is refused
+    [Arguments]    ${address}    ${port}
+    ${before} =    Exit counter    exit_blocked
+    ${output} =    In client    nc -z -w 3 ${address} ${port} && echo PORT_OPEN || echo PORT_CLOSED
+    Should Contain    ${output}    PORT_CLOSED    ${address}:${port} must be refused
+    ${after} =    Exit counter    exit_blocked
+    Should Be True    ${after} > ${before}    ${address} did not hit the exit_blocked counter
+
+Traefik logged a VPN address
+    [Arguments]    ${marker}
+    ${output} =    Execute Command    journalctl --since -2min -o cat | grep -F '/${marker}'
+    Should Match Regexp    ${output}    (?m)^10\\.66\\.0\\.[0-9]+\\s
+
+Restore the real nft
+    Execute Command    runagent -m ${module_id} podman exec openvpn-server sh -c 'nft=$(command -v nft) && rm -f $nft.refuse && if [ -e $nft.real ]; then mv -f $nft.real $nft; fi'

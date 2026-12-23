@@ -12,4 +12,6 @@ import sys
 import ovpn_module as om
 
 om.check_can_be_spoke()
+# The hub must know the addresses of this node before add-spoke opens its LAN to it
+om.publish_node_addresses()
 json.dump({"csr": om.spoke_key_and_csr()}, fp=sys.stdout)
