@@ -280,7 +280,8 @@ LAN state is
 Hook output for
     [Documentation]    Options of the connect hook for the account of the test, run by hand from ${trusted_ip}
     [Arguments]    ${trusted_ip}
-    ${output} =    Execute Command    runagent -m ${module_id} podman exec -e common_name=${ACCOUNT} -e trusted_ip=${trusted_ip} openvpn-server sh -c 'f=$(mktemp) && /usr/local/bin/ovpn-connect $f 2>&1 >/dev/null; cat $f; rm -f $f'
+    # Without an address the hook gives no right: .250 is out of reach of the clients of the tests
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec -e common_name=${ACCOUNT} -e trusted_ip=${trusted_ip} -e ifconfig_pool_remote_ip=10.66.0.250 openvpn-server sh -c 'f=$(mktemp) && /usr/local/bin/ovpn-connect $f 2>&1 >/dev/null; cat $f; rm -f $f'
     # Proves the hook wrote the options: an empty output would pass any Should Not Contain
     Should Contain    ${output}    push "dhcp-option DNS
     RETURN    ${output}

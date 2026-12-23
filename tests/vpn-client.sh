@@ -14,6 +14,8 @@
 # The client image is the server image of the module: it ships the openvpn binary.
 
 set -u
+# RW_CLIENT_NAME runs a second client beside the first one
+name=${RW_CLIENT_NAME:-rw-client}
 image=$1
 profile=$2
 shift 2
@@ -32,7 +34,7 @@ if [ "${RW_KEEP_CLIENT:-}" = 1 ]; then
     # The client still reads its profile: the caller removes the container, /var/tmp is cleaned by the system
     trap '' EXIT
 else
-    trap 'podman rm -f rw-client >/dev/null 2>&1; rm -rf "${workdir}"' EXIT
+    trap 'podman rm -f "${name}" >/dev/null 2>&1; rm -rf "${workdir}"' EXIT
 fi
 cp "${profile}" "${workdir}/client.ovpn"
 args=()
@@ -42,19 +44,19 @@ if [ -n "${user}" ]; then
     args=(--auth-user-pass /work/credentials --auth-retry none)
 fi
 
-podman rm -f rw-client >/dev/null 2>&1
-podman run -d --name rw-client --cap-add NET_ADMIN --device /dev/net/tun \
+podman rm -f "${name}" >/dev/null 2>&1
+podman run -d --name "${name}" --cap-add NET_ADMIN --device /dev/net/tun \
     -v "${workdir}:/work:z" --entrypoint openvpn "${image}" \
     --config /work/client.ovpn "${args[@]}" --verb 3 >/dev/null || exit 1
 
 for _ in $(seq 1 30); do
     # Read the state before the logs: a client that stops in between has written its last line
-    running=$(podman inspect -f '{{.State.Running}}' rw-client 2>/dev/null)
-    logs=$(podman logs rw-client 2>&1)
+    running=$(podman inspect -f '{{.State.Running}}' "${name}" 2>/dev/null)
+    logs=$(podman logs "${name}" 2>&1)
     if grep -q "Initialization Sequence Completed" <<<"${logs}"; then
         echo connected
         if [ $# -gt 0 ]; then
-            podman exec rw-client "$@"
+            podman exec "${name}" "$@"
             exit $?
         fi
         exit 0

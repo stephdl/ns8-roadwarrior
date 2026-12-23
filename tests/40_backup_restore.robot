@@ -11,8 +11,10 @@ Turn on the full tunnel and list a LAN before the backup
     ${config} =    Configuration    certificate_password    rwci.test    full_tunnel=true    lan_networks=["${LAN_NETWORK}"]    lan_access=false
     Run module action    configure-module    ${config}
 
-Set an end date on rwci before the backup
+Set an end date and remove the LAN right of rwci before the backup
     Set end date    rwci    ${FAR_END}
+    # Off, not on: a lost right reads as given
+    Set rights    rwci    true    false
 
 Record the PKI before the backup
     ${ca} =    Fingerprint    ca.crt
@@ -78,15 +80,20 @@ Check if the restore keeps the CA, the certificates and the accounts
     Should Contain    ${accounts}    "name": "rwci"
     Should Contain    ${accounts}    "totp_enrolled": true
 
-Check if the restore keeps the end date of the account
+Check if the restore keeps the end date and the rights of the account
     Wait Until Keyword Succeeds    120 seconds    5 seconds    Server is running
     ${account} =    Account in list    rwci
     Should Be Equal    ${account}[expires_at]    ${FAR_END}
+    Should Be Equal    ${account}[allow_internet]    ${TRUE}
+    Should Be Equal    ${account}[allow_lan]    ${FALSE}
     ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server cat /run/ovpn/expiry.json
     ${expiry} =    Evaluate    json.loads($output)    modules=json
     ${seconds} =    Seconds of    ${FAR_END}
     Should Be Equal As Integers    ${expiry}[rwci]    ${seconds}
-    [Teardown]    Execute Command    api-cli run module/${module_id}/set-account-expiry --data '{"name": "rwci", "expires_at": ""}'
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server cat /run/ovpn/rights.json
+    ${rights} =    Evaluate    json.loads($output)    modules=json
+    Should Be Equal    ${rights}[rwci]    ${{ {"allow_internet": True, "allow_lan": False} }}
+    [Teardown]    Clear the end date and the rights of rwci
 
 Check if the restore keeps the full tunnel
     Wait Until Keyword Succeeds    120 seconds    5 seconds    Server is running
@@ -124,6 +131,10 @@ Remove the test backup
     END
 
 *** Keywords ***
+Clear the end date and the rights of rwci
+    Execute Command    api-cli run module/${module_id}/set-account-expiry --data '{"name": "rwci", "expires_at": ""}'
+    Execute Command    api-cli run module/${module_id}/set-account-rights --data '{"name": "rwci", "allow_internet": true, "allow_lan": true}'
+
 Address of rwci is saved
     ${address} =    Saved address of    rwci
     Should Match Regexp    ${address}    ^rwci,10\\.66\\.0\\.[0-9]+(,|$)

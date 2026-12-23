@@ -195,8 +195,12 @@ Check if an account keeps its address after a kill of the user server
     Wait Until Keyword Succeeds    60s    3s    Address is saved    exit2    ${address2}
     ${id} =    Start id of the user server
     Remove kept client
+    # A kill runs no disconnect hook: the address of a session stays in the sets
+    Add to the set    internet_users    10.66.0.200
+    Add to the set    lan_users    10.66.0.200
     Execute Command    runagent -m ${module_id} podman kill --signal KILL openvpn-server
     Wait Until Keyword Succeeds    60s    3s    User server started again    ${id}
+    Wait Until Keyword Succeeds    30s    2s    Address is in no right set    10.66.0.200
     Connect kept client    exit1
     ${address} =    VPN address of the client
     Should Be Equal    ${address}    ${address1}
@@ -312,7 +316,8 @@ Options of the hook for
     [Documentation]    Options the connect hook writes for exit1, run by hand with the given platform in its environment
     [Arguments]    ${platform}=${EMPTY}
     ${env} =    Set Variable If    $platform    -e ${platform}    ${EMPTY}
-    ${output} =    Execute Command    runagent -m ${module_id} podman exec -e common_name=exit1 ${env} openvpn-server sh -c 'f=$(mktemp) && /usr/local/bin/ovpn-connect $f >/dev/null 2>&1; cat $f; rm -f $f'
+    # Without an address the hook gives no right: .250 is out of reach of the clients of the tests
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec -e common_name=exit1 -e ifconfig_pool_remote_ip=10.66.0.250 ${env} openvpn-server sh -c 'f=$(mktemp) && /usr/local/bin/ovpn-connect $f >/dev/null 2>&1; cat $f; rm -f $f'
     # Proves the hook wrote the options: an empty output would pass any Should Not Contain
     Should Contain    ${output}    push "redirect-gateway def1 ipv6"
     RETURN    ${output}
