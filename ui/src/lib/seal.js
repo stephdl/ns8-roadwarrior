@@ -6,6 +6,8 @@
 // The core keeps task output in Redis for hours. Actions that return a secret
 // encrypt it for a key pair that lives only in this page.
 
+/* global DecompressionStream */
+
 const RSA = {
   name: "RSA-OAEP",
   modulusLength: 2048,
@@ -19,6 +21,22 @@ function toBase64(buffer) {
 
 function fromBase64(text) {
   return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+}
+
+// Checked at each call, so a test can change the globals
+export function canOpenCompressed() {
+  return (
+    typeof crypto !== "undefined" &&
+    !!crypto.subtle &&
+    typeof DecompressionStream !== "undefined"
+  );
+}
+
+async function gunzip(bytes) {
+  const stream = new Blob([bytes])
+    .stream()
+    .pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).arrayBuffer();
 }
 
 export async function createSealKey() {
@@ -51,5 +69,6 @@ export async function openSealed(result, privateKey) {
     aesKey,
     fromBase64(result.sealed.data)
   );
-  return JSON.parse(new TextDecoder().decode(data));
+  const plain = result.sealed.encoding === "gzip" ? await gunzip(data) : data;
+  return JSON.parse(new TextDecoder().decode(plain));
 }
