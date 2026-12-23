@@ -16,7 +16,10 @@
 # forward chain opens only the ports of FW_DC_TCP_PORTS and FW_DC_UDP_PORTS on it.
 # Each step of these rules leaves the DC closed, never open: an ip error is logged, and the
 # VPN starts without the DC.
-#   ovpn-firewall           load the rules
+# The exit also needs the VPN address in a set of the rights: internet_users for the Internet,
+# lan_users for the LAN. The hooks fill them, a reload keeps them.
+#   ovpn-firewall           load the rules, the sets keep their addresses
+#   ovpn-firewall start     load the rules and empty the sets: only the user server, before its tunnel exists
 #   ovpn-firewall status    print one JSON line: {"exit": state, "lan": state}, each open, closed or unknown
 # Each part is one nft transaction: a failed exit never removes the access to the nodes.
 
@@ -24,6 +27,12 @@ set -u
 
 RUN_DIR=/run/ovpn
 TABLE="inet roadwarrior"
+
+empty_sets=""
+if [ "${1:-}" = "start" ]; then
+    empty_sets="flush set ${TABLE} internet_users
+flush set ${TABLE} lan_users"
+fi
 
 log() {
     echo "ovpn-firewall: $*" >&2
@@ -107,12 +116,19 @@ table ${TABLE} {
     counter exit_accepted {}
     counter exit_blocked {}
     counter lan_accepted {}
+    set internet_users {
+        type ipv4_addr;
+    }
+    set lan_users {
+        type ipv4_addr;
+    }
     chain forward {
         type filter hook forward priority filter; policy drop;
     }
     chain exit {}
 }
 flush chain ${TABLE} forward
+${empty_sets}
 table ${TABLE} {
     chain forward {
         iifname "${S2S_TUN}" oifname "${RW_TUN}" ct state established,related accept
@@ -214,14 +230,14 @@ fi
 lan_rule=""
 lan_reply=""
 if [ -n "${lan_networks}" ]; then
-    lan_rule="iifname \"${RW_TUN}\" oifname != ${others} ip saddr ${FW_VPN_NETWORK} ip daddr { ${lan_networks} } counter name lan_accepted accept"
-    lan_reply="${reply} ip saddr { ${lan_networks} } ct state established,related accept"
+    lan_rule="iifname \"${RW_TUN}\" oifname != ${others} ip saddr ${FW_VPN_NETWORK} ip saddr @lan_users ip daddr { ${lan_networks} } counter name lan_accepted accept"
+    lan_reply="${reply} ip saddr { ${lan_networks} } ip daddr @lan_users ct state established,related accept"
 fi
 internet_rule=""
 internet_reply=""
 if [ "${OVPN_FULL_TUNNEL:-}" = "True" ]; then
-    internet_rule="iifname \"${RW_TUN}\" oifname != ${others} ip saddr ${FW_VPN_NETWORK} counter name exit_accepted accept"
-    internet_reply="${reply} ip saddr != ${special} ct state established,related accept"
+    internet_rule="iifname \"${RW_TUN}\" oifname != ${others} ip saddr ${FW_VPN_NETWORK} ip saddr @internet_users counter name exit_accepted accept"
+    internet_reply="${reply} ip saddr != ${special} ip daddr @internet_users ct state established,related accept"
 fi
 node_addrs=$(echo "${FW_NODE_ADDRS}" | sed 's/  */, /g')
 

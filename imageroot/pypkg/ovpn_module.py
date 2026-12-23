@@ -56,6 +56,10 @@ DISABLED = "ovpn/disabled.json"
 # End time of each account with a date, in seconds since 1970, read by the server at each login
 EXPIRY = "ovpn/expiry.json"
 EXPIRES_AT_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+# Both rights of every account, read by the server at each login. A missing file gives no right.
+RIGHTS = "ovpn/rights.json"
+# accounts.json keeps only false: a right given has no key, so an account saved before the rights has both
+RIGHT_KEYS = ("allow_internet", "allow_lan")
 # Left by a restored or moved copy that waits for the original to leave the node
 WAITING = "waiting-for-original"
 LDAP_PASSWORD = "secrets/ldap-bind-password"
@@ -900,6 +904,7 @@ def write_server_runtime(rdb, skip_module=""):
     accounts = load_json(ACCOUNTS, {})
     write_disabled(accounts)
     write_expiry(accounts)
+    write_rights(accounts)
     return changed
 
 
@@ -1126,6 +1131,7 @@ def save_accounts(accounts):
     save_json(ACCOUNTS, accounts)
     write_disabled(accounts)
     write_expiry(accounts)
+    write_rights(accounts)
 
 
 def require_enabled_account(name):
@@ -1162,6 +1168,28 @@ def write_expiry(accounts):
                 log(agent.SD_ERR + f"account {name}: bad expires_at in {ACCOUNTS}, the account is refused: {exc}")
     os.makedirs(RUNTIME_DIR, exist_ok=True)
     save_json(EXPIRY, ends)
+
+
+def account_rights(info):
+    """Saved rights of an account, and the keys with a value that is neither true nor false."""
+    rights = {}
+    bad = []
+    for key in RIGHT_KEYS:
+        value = info.get(key, True)
+        rights[key] = value is True
+        if value is not True and value is not False:
+            bad.append(key)
+    return rights, bad
+
+
+def write_rights(accounts):
+    rights = {}
+    for name, info in accounts.items():
+        rights[name], bad = account_rights(info)
+        for key in bad:
+            log(agent.SD_ERR + f"account {name}: bad {key} {info[key]!r} in {ACCOUNTS}, the right is not given")
+    os.makedirs(RUNTIME_DIR, exist_ok=True)
+    save_json(RIGHTS, rights)
 
 
 def load_totp():

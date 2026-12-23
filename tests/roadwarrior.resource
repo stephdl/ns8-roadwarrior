@@ -282,3 +282,33 @@ Logout time of a session since
     ...    modules=itertools
     Should Not Be Empty    ${times}    no logout of ${name} in the history
     RETURN    ${times}[0]
+
+Set rights
+    [Arguments]    ${name}    ${internet}    ${lan}
+    Run module action    set-account-rights    {"name": "${name}", "allow_internet": ${internet}, "allow_lan": ${lan}}
+
+Addresses in the set
+    [Documentation]    Addresses in a right set of the user server
+    [Arguments]    ${set}
+    # The text output wraps a long set on several lines
+    ${output}  ${rc} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server nft -j list set inet roadwarrior ${set}
+    ...    return_rc=True
+    Should Be Equal As Integers    ${rc}    0    cannot read the set ${set}: ${output}
+    ${addresses} =    Evaluate    [e for o in json.loads($output)["nftables"] if "set" in o for e in o["set"].get("elem", [])]    modules=json
+    RETURN    ${addresses}
+
+Add to the set
+    [Documentation]    Puts an address in a right set by hand, as a crash of the user server leaves it
+    [Arguments]    ${set}    ${address}
+    ${rc} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server nft add element inet roadwarrior ${set} '{ ${address} }'
+    ...    return_rc=True    return_stdout=False
+    Should Be Equal As Integers    ${rc}    0
+    ${addresses} =    Addresses in the set    ${set}
+    Should Contain    ${addresses}    ${address}    the read of ${set} does not show an address just added
+
+Address is in no right set
+    [Arguments]    ${address}
+    FOR    ${set}    IN    internet_users    lan_users
+        ${addresses} =    Addresses in the set    ${set}
+        Should Not Contain    ${addresses}    ${address}    ${address} is still in ${set}
+    END

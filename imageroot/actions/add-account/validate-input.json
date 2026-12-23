@@ -2,7 +2,7 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "title": "Add a VPN account",
     "$id": "http://schema.nethserver.org/roadwarrior/add-account-input.json",
-    "description": "Issue a client certificate. With password logins, the name is a user of the user domain. An optional end date refuses the account from that moment.",
+    "description": "Issue a client certificate. With password logins, the name is a user of the user domain. An optional end date refuses the account from that moment. Both rights are given unless set to false.",
     "examples": [
         {
             "name": "alice"
@@ -10,6 +10,11 @@
         {
             "name": "bob",
             "expires_at": "2027-01-01T00:00:00Z"
+        },
+        {
+            "name": "carol",
+            "allow_internet": false,
+            "allow_lan": true
         }
     ],
     "type": "object",
@@ -24,6 +29,14 @@
         "expires_at": {
             "type": "string",
             "description": "First moment of refusal, in UTC, like 2027-01-01T00:00:00Z. Omitted or empty: no limit."
+        },
+        "allow_internet": {
+            "type": "boolean",
+            "description": "Go to the Internet through the hub, when its full tunnel is on. Omitted: true."
+        },
+        "allow_lan": {
+            "type": "boolean",
+            "description": "Reach the LAN networks of the hub, when its LAN access is on. Omitted: true."
         }
     }
 }

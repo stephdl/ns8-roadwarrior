@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# client-disconnect hook. It takes the VPN address out of the sets of the rights, so the next
+# user of the address starts with none, then records the logout. It also runs after a refused login.
+
+import os
+import subprocess
+import sys
+
+from ovpn_common import NO_RIGHTS, set_rights
+
+name = os.environ.get("common_name", "")
+address = os.environ.get("ifconfig_pool_remote_ip", "")
+if address:
+    error = set_rights(address, NO_RIGHTS)
+    if error is not None:
+        # The next login on this address removes it again, or is refused
+        print(f"ovpn-disconnect: cannot take {address} of {name!r} out of the sets: {error}", file=sys.stderr, flush=True)
+
+# OpenVPN runs this hook without PATH
+try:
+    sys.exit(subprocess.run(["/usr/local/bin/ovpn-history", "disconnect"], check=False).returncode)
+except OSError as exc:
+    print(f"ovpn-disconnect: cannot record the logout of {name!r}: {exc}", file=sys.stderr, flush=True)
+    sys.exit(1)

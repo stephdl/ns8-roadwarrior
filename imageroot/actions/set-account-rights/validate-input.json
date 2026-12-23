@@ -1,0 +1,33 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "set-account-rights input",
+    "$id": "http://schema.nethserver.org/roadwarrior/set-account-rights-input.json",
+    "description": "Set what a VPN account reaches through the hub. Both rights are required. A removed right disconnects the account now, a given one applies at its next login. The settings of the hub stay the main switches.",
+    "examples": [
+        {
+            "name": "alice",
+            "allow_internet": false,
+            "allow_lan": true
+        }
+    ],
+    "type": "object",
+    "required": [
+        "name",
+        "allow_internet",
+        "allow_lan"
+    ],
+    "properties": {
+        "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "allow_internet": {
+            "type": "boolean",
+            "description": "Go to the Internet through the hub, when its full tunnel is on."
+        },
+        "allow_lan": {
+            "type": "boolean",
+            "description": "Reach the LAN networks of the hub, when its LAN access is on."
+        }
+    }
+}

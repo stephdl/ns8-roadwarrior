@@ -214,6 +214,22 @@ Check if a damaged end date file refuses an account with a date
     Should Contain    ${output}    connected
     [Teardown]    Remove the expiry accounts
 
+Check if the rights are set at creation and a missing one changes nothing
+    Run module action    add-account    {"name": "rwrights", "allow_lan": false}
+    ${account} =    Account in list    rwrights
+    Should Be Equal    ${account}[allow_internet]    ${TRUE}
+    Should Be Equal    ${account}[allow_lan]    ${FALSE}
+    # The schema refuses a missing right: its output is not the error list of Validation error of
+    ${rc} =    Execute Command    api-cli run module/${module_id}/set-account-rights --data '{"name": "rwrights", "allow_internet": false}'
+    ...    return_rc=True  return_stdout=False
+    Should Not Be Equal As Integers    ${rc}  0    an omitted allow_lan must fail
+    ${account} =    Account in list    rwrights
+    Should Be Equal    ${account}[allow_internet]    ${TRUE}
+    Should Be Equal    ${account}[allow_lan]    ${FALSE}
+    ${error} =    Validation error of    set-account-rights    {"name": "rwnobody", "allow_internet": true, "allow_lan": true}
+    Should Be Equal    ${error}    account_not_found
+    [Teardown]    Execute Command    api-cli run module/${module_id}/remove-account --data '{"name": "rwrights"}'
+
 *** Keywords ***
 Remove the expiry accounts
     Remove kept client

@@ -31,4 +31,7 @@ om.podman_exec("ovpn-pki", "add", name)
 accounts[name] = {"created": om.now()}
 if expires_at:
     accounts[name]["expires_at"] = expires_at
+for key in om.RIGHT_KEYS:
+    if request.get(key, True) is False:
+        accounts[name][key] = False
 om.save_accounts(accounts)

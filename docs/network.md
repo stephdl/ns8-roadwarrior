@@ -75,6 +75,7 @@ sequenceDiagram
     A-->>O: result through auth_control_file
     A->>H: refused, with the reason
     O->>O: ovpn-connect refuses a disabled or expired account and sets session-timeout
+    O->>O: ovpn-connect puts the VPN address in the sets of the account rights
     O->>H: login, with addresses
     O-->>C: VPN address, routes, DNS settings
     Note over C,O: Later renegotiations use a session token valid for 12 hours, until an admin disconnects the account or it expires
@@ -162,7 +163,7 @@ The rules follow the DC at each start, save and event. A new `tunrw` takes them 
 
 ### All the traffic through the hub
 
-With `full_tunnel` on, the `client-connect` hook pushes these lines to every session:
+With `full_tunnel` on, the `client-connect` hook pushes these lines to every session of an account with the Internet right:
 
 ```
 redirect-gateway def1 ipv6
@@ -196,12 +197,12 @@ It reads `ovpn-firewall status` in the user server, which changes no rule. It pr
 
 The forward chain of the hub pod accepts the link traffic first, as before. A DC on an address of the hub node is filtered just before, see [A Samba DC on an address of the hub node](#a-samba-dc-on-an-address-of-the-hub-node). Then it jumps to the `exit` chain, in this order:
 
-1. replies to the users: drop from `node_addrs` and from the cluster VPN, accept from a listed network, and with `full_tunnel` on from any address outside the private and special ranges. A device of a removed network that keeps sending is dropped at the reload, its conntrack entry does not keep it open
+1. replies to the users: drop from `node_addrs` and from the cluster VPN, accept from a listed network to an address of `lan_users`, and with `full_tunnel` on from any address outside the private and special ranges to an address of `internet_users`. A device of a removed network that keeps sending is dropped at the reload, its conntrack entry does not keep it open
 2. addresses in `node_addrs`: reject
 3. the cluster VPN: reject
-4. from the VPN network to a network of `lan_networks`, not toward the tunnels: accept, counter `lan_accepted`. Only with a list and the access on
+4. from an address of `lan_users` in the VPN network to a network of `lan_networks`, not toward the tunnels: accept, counter `lan_accepted`. Only with a list and the access on
 5. private and special ranges: reject
-6. the rest, the Internet: accept, counter `exit_accepted`. Only with `full_tunnel` on
+6. the rest, the Internet, from an address of `internet_users` in the VPN network: accept, counter `exit_accepted`. Only with `full_tunnel` on
 
 The policy drops what is left. So with the LAN only, the Internet is dropped. The `exit` and `exit_nat` chains load when `full_tunnel` is on or the list is not empty, in one transaction. If it fails, `exit` is flushed: the LAN and the Internet close, the nodes stay open through the link. If the base rules fail, `exit` is flushed too. The nodes then keep the forward rules loaded before, and `configure-module` fails with an error in the log. Events and `add-spoke` only log it. A reload can also fail before any rule changes: `podman exec` fails, `s2s.env` is missing, or the flush fails. The old rules may then still be loaded, so a removed network may still be open. The error says it, with the loaded state when the hub can read it. `lan_state` and `exit_state` read the loaded rules: with the access off or an empty list, or with `full_tunnel` off, they are `open` while the old rules still accept the LAN or the Internet. Save again.
 
@@ -218,7 +219,7 @@ The paths in the pod:
 | A DC of the hub node, link down | pref 52 | unreachable |
 | SSH or 9100 of a node, through its LAN address | the LAN route | rejected, it is in `node_addrs` |
 
-The `client-connect` hook pushes one route per listed network, with `full_tunnel` on or off. It skips a network that holds `trusted_ip`, the address the user connects from. When `trusted_ip` is private and `full_tunnel` is off, it also skips a network that holds an address of `hub_addresses` in `push.json`: the main address of the node, and the host if it is an address. Else the route to the server would enter the tunnel and the VPN would stop. With `full_tunnel` on, the client keeps a host route to its server. The hook logs each skipped route with the account name.
+The `client-connect` hook pushes one route per listed network to an account with the LAN right, with `full_tunnel` on or off. It skips a network that holds `trusted_ip`, the address the user connects from. When `trusted_ip` is private and the session has no full tunnel, it also skips a network that holds an address of `hub_addresses` in `push.json`: the main address of the node, and the host if it is an address. Else the route to the server would enter the tunnel and the VPN would stop. With `full_tunnel` on, the client keeps a host route to its server. The hook logs each skipped route with the account name.
 
 With `lan_access` off, the list stays saved, but `push.json` and `firewall.env` are those of an empty list, byte for byte: no route, no rule, and no node can keep the LAN closed. The module reads the list through one function, which gives an empty list when the access is off. The containers and their scripts do not know the setting.
 
@@ -233,6 +234,28 @@ The list is not in `server.env`: a change rewrites `push.json` and `firewall.env
 Each instance publishes `OVPN_NODE_ADDRS` in its environment: all the IPv4 addresses of its machine. A hub does it too: it may have been a node of another hub, which keeps it in its list until `remove-spoke`. If they cannot be read, the last value stays. The core copies the environment to Redis only when an action ends, so the instance also writes the key in the leader Redis at once, then publishes `spoke-changed`. It does nothing when the value did not change and the last try went out. The connection to the leader gives up after 2 seconds, with no retry: a unit starts even when the leader is off. A failed try leaves `node-addrs-pending` in the state directory, and the next start, save or event sends the value again. An instance publishes at the start of its units, at each save, at `request-spoke-certificate`, after a restore, a clone or a move, at the update, and when a hub publishes `hub-changed`. So a save of the hub refreshes all its nodes.
 
 While a node of the hub has published nothing, the hub keeps the whole LAN closed and names it in `lan_blocked_by`. The Internet exit and the nodes stay open. A node whose instance left the cluster does not count. During a move, the original and the copy share the uuid: the hub refuses the addresses of both. An address added later to a node is open until its next refresh.
+
+### Rights of each account
+
+Each account has an Internet right and a LAN right. The module writes them in `/run/ovpn/rights.json`, at each start and at each change of an account: `{"alice": {"allow_internet": true, "allow_lan": false}}`. Every account is listed, with both keys. `accounts.json` keeps only `false`: a right given has no key, so an account made before the rights has both.
+
+The table `inet roadwarrior` holds two sets of VPN addresses, `internet_users` and `lan_users`. The exit rules above accept an address only if it is in the set of the right, and the reply rules accept a packet only toward an address of the set. The pushed options are comfort, the sets are the protection: an account without the Internet right gets nothing out with `redirect-gateway` in its profile, and one without the LAN right gets no answer from the LAN with the route added by hand. The sets follow the rights only, not the settings of the hub: a LAN opened later works for the open sessions. The link rules and the DC rules come before the exit and do not read the sets.
+
+The hooks:
+
+- `client-connect`, `ovpn-connect`, runs before the pushed options. In one nft transaction it takes the VPN address out of both sets, then adds it to the sets of the rights. So an address never keeps a right of its last user. Only a clear `true` in `rights.json` gives a right: a missing or damaged file, an account not in it or another value gives none, and logs one line. If nft fails, the session gets no right in the push either. The hook then reads the sets: if the address is still in one, or the sets cannot be read, it refuses the login with `error`. Else the session reaches the nodes only.
+- `client-disconnect`, `ovpn-disconnect`, takes the address out of both sets, then records the logout. It records it even when nft fails, and logs the failure. It also runs after a refused login.
+- OpenVPN runs the hooks with no `PATH`: they call `/usr/sbin/nft`.
+
+The office check of the LAN routes reads the full tunnel of the session, not the one of the hub: an account without the Internet right has no host route to its server.
+
+`ovpn-firewall start` empties the sets, in the transaction of the base rules. Only the user server runs it, when it starts, before its tunnel exists: no session is open, and a crash of the server leaves addresses that no disconnect hook removed. A plain `ovpn-firewall`, run by the link server, a save or an event, keeps the sets. So a restart of the link server, a save and a change of the LAN list keep the rights of the open sessions.
+
+At a second login of the same account, or a soft restart of the client, OpenVPN runs the disconnect hook of the old session first, then the connect hook of the new one, which starts only after the first ended. So the old session never removes the address of the new one.
+
+`set-account-rights` writes the files, then runs `ovpn-mgmt enforce NAME` in the user server. For each open session of the account it compares the sets with `rights.json`. An address in the set of a right the account lost leaves that set first, then every session of the account is closed, like `disable-account`. So the access closes at once, even if the client ignores the kill. `enforce` only takes an address out of a set, never puts one in: the address may already belong to another account. If the sets cannot be read, the sessions close when the account lacks a right. A given right does nothing until the next login. A failed removal or kill fails the action. No open session is not an error, and neither is a server that does not answer on its management socket yet: no session is open then.
+
+After a failed kill the address is already out of the sets, so a plain `enforce` would find nothing to do. `set-account-rights` keeps the account in `rights-kill-pending.json` in the state directory, and the next call runs `ovpn-mgmt enforce NAME --retry`: it closes the sessions if the account still lacks a right. A call that succeeds, or that finds the server stopped, takes the account off the list. A call with no pending kill closes nobody when nothing is in a set too many.
 
 ### Reconnect after an outage
 

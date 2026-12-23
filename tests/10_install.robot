@@ -91,6 +91,9 @@ Update roadwarrior to the image under test
     ${account} =    Account in list    rwupdate
     Should Be Equal    ${account}[expires_at]    ${EMPTY}
     Should Not Be True    ${account}[expired]
+    # An account of the stable release has no right saved: both are given
+    Should Be Equal    ${account}[allow_internet]    ${TRUE}
+    Should Be Equal    ${account}[allow_lan]    ${TRUE}
     # 30_password changes the login mode, which needs no account left
     [Teardown]    Remove the update account
 

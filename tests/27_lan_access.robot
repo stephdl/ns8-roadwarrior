@@ -145,6 +145,124 @@ Check the same with the full tunnel on
     Should Contain    ${output}    EXIT_OPEN    a spoke without addresses must close the LAN only
     [Teardown]    Remove kept client and fake spokes
 
+Check if the rights of an account follow it with the full tunnel and the LAN on
+    Save LAN settings    ["${LAN}"]    true
+    Wait Until Keyword Succeeds    30s    2s    LAN state is    open
+    Connect kept client    lan1
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    Exit is open
+    Connect second client    lan2
+    # A removed right disconnects that account only
+    Set rights    lan1    true    false
+    Wait Until Keyword Succeeds    30s    1s    Kept client stopped
+    Client stopped on halt
+    Second client stayed connected
+    ${names} =    Session names
+    Should Contain    ${names}    lan2
+    Remove second client
+    # The server drops the session up to 5 seconds after the halt
+    Wait Until Keyword Succeeds    20s    1s    Session is closed    lan1
+    Connect kept client    lan1
+    ${pushed} =    Pushed options
+    Should Contain    ${pushed}    redirect-gateway def1 ipv6
+    Should Not Contain    ${pushed}    ${LAN_ROUTE}
+    In client    ip route replace ${LAN} dev tun0
+    LAN address is refused    ${DEVICE}    ${DEVICE_PORT}
+    Exit is open
+    # A restart of the link server and a save keep the rights of the open session
+    Execute Command    runagent -m ${module_id} systemctl --user restart openvpn-s2s
+    Wait Until Keyword Succeeds    60s    3s    Link of the hub node since
+    Save LAN settings    ["${LAN}"]    true
+    Client stayed connected
+    LAN address is refused    ${DEVICE}    ${DEVICE_PORT}
+    Exit is open
+    # A given right waits for the next connection
+    Set rights    lan1    true    true
+    # A kill would reach the client within a second: traffic for two seconds proves the tunnel stays
+    ${output} =    In client    ping -c 3 -W 2 10.66.0.1
+    Should Contain    ${output}    3 packets received
+    Client stayed connected
+    LAN address is refused    ${DEVICE}    ${DEVICE_PORT}
+    # The halt removes the container: the address is read before
+    ${address} =    VPN address of the client
+    Set rights    lan1    false    true
+    Wait Until Keyword Succeeds    30s    1s    Kept client stopped
+    Client stopped on halt
+    Wait Until Keyword Succeeds    20s    1s    Session is closed    lan1
+    # A crash of the user server leaves the address in the set: the next login must take it out
+    Add to the set    internet_users    ${address}
+    Execute Command    cp /root/rw-lan1.ovpn /root/rw-lan1-gw.ovpn && printf '\\nredirect-gateway def1\\n' >> /root/rw-lan1-gw.ovpn
+    Connect kept client    lan1-gw
+    ${again} =    VPN address of the client
+    Should Be Equal    ${again}    ${address}    the login got another address: the address left in the set proves nothing
+    ${pushed} =    Pushed options
+    ${gateway} =    Evaluate    [o for o in $pushed if o.startswith("redirect-gateway")]
+    Should Be Empty    ${gateway}
+    Internet is dropped
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    Remove kept client
+    # A damaged file gives the nodes only
+    ${rc} =    Execute Command    runagent -m ${module_id} sh -c 'printf "{" > ovpn/rights.json'
+    ...    return_rc=True  return_stdout=False
+    Should Be Equal As Integers    ${rc}  0
+    # The server must read the damaged file, not another copy
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server cat /run/ovpn/rights.json
+    Should Be Equal    ${output}    {
+    Connect kept client    lan1
+    ${output} =    In client    ${TRAEFIK_CHECK}
+    Should Contain    ${output}    HTTP/
+    ${pushed} =    Pushed options
+    Should Not Contain    ${pushed}    ${LAN_ROUTE}
+    ${gateway} =    Evaluate    [o for o in $pushed if o.startswith("redirect-gateway")]
+    Should Be Empty    ${gateway}
+    In client    ip route replace ${LAN} dev tun0
+    LAN address is refused    ${DEVICE}    ${DEVICE_PORT}
+    In client    ip route replace ${INTERNET}/32 dev tun0
+    Internet is dropped
+    Remove kept client
+    # Any save of the rights writes the file again
+    Set rights    lan1    true    true
+    Connect kept client    lan1
+    Device answers    ${DEVICE}    rwci-lan141    ${NODE_LAN_IP}
+    Exit is open
+    [Teardown]    Give lan1 its rights back
+
+Check if a login is refused when nft fails and the address keeps a right
+    Save LAN settings    ["${LAN}"]    true
+    Wait Until Keyword Succeeds    30s    2s    LAN state is    open
+    Connect kept client    lan1
+    ${address} =    VPN address of the client
+    Run module action    kill-session    {"name": "lan1"}
+    Wait Until Keyword Succeeds    30s    1s    Kept client stopped
+    Client stopped on halt
+    Wait Until Keyword Succeeds    20s    1s    Session is closed    lan1
+    # The address keeps a right of its last session, as a crash leaves it
+    Add to the set    internet_users    ${address}
+    Put File    ${CURDIR}/fake-nft.sh    /root/fake-nft.sh
+    ${rc} =    Execute Command    runagent -m ${module_id} podman exec -i openvpn-server sh -c 'nft=$(command -v nft) && mv $nft $nft.real && cat > $nft && chmod 755 $nft && echo writes > $nft.refuse' < /root/fake-nft.sh
+    ...    return_rc=True    return_stdout=False
+    Should Be Equal As Integers    ${rc}    0
+    ${since} =    Node time
+    ${output} =    Connect client    lan1
+    Should Contain    ${output}    refused
+    History has refused    lan1    error    ${since}
+    # The fake refuses the removal too: the real nft takes the address out
+    ${rc} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server sh -c 'nft=$(command -v nft) && $nft.real delete element inet roadwarrior internet_users "{ ${address} }"'
+    ...    return_rc=True    return_stdout=False
+    Should Be Equal As Integers    ${rc}    0
+    Address is in no right set    ${address}
+    # An address in no set reaches the nodes only
+    Connect kept client    lan1
+    ${output} =    In client    ${TRAEFIK_CHECK}
+    Should Contain    ${output}    HTTP/
+    ${pushed} =    Pushed options
+    Should Not Contain    ${pushed}    ${LAN_ROUTE}
+    ${gateway} =    Evaluate    [o for o in $pushed if o.startswith("redirect-gateway")]
+    Should Be Empty    ${gateway}
+    In client    ip route replace ${INTERNET}/32 dev tun0
+    Internet is dropped
+    [Teardown]    Remove kept client and the fake nft
+
 Check if the hook skips a route that would take the server into the tunnel
     Save LAN settings    ["${LAN}"]    false
     # The user is inside the listed LAN
@@ -365,6 +483,7 @@ Create a test LAN
 Clean up the LAN test
     [Timeout]    5 minutes
     Remove kept client
+    Remove second client
     Restore the real nft
     Remove fake spoke    ${ADDR_SPOKE}
     Remove fake spoke    ${MUTE_SPOKE}
@@ -373,7 +492,7 @@ Clean up the LAN test
     Execute Command    api-cli run module/${module_id}/remove-account --data '{"name": "lan1"}'
     Execute Command    systemctl stop rwci-lan141 rwci-lan142 rwci-node9100 rwci-udp141
     Execute Command    ip netns del rwlan141; ip netns del rwlan142; ip link del rwci141; ip link del rwci142
-    Execute Command    rm -f /root/rw-lan1.ovpn /root/rw-lan-listener.py /root/rw-udp-stream.py /root/fake-nft.sh
+    Execute Command    rm -f /root/rw-lan1.ovpn /root/rw-lan1-gw.ovpn /root/rw-lan-listener.py /root/rw-udp-stream.py /root/fake-nft.sh
     Nothing of the LAN test is left
 
 Nothing of the LAN test is left
@@ -383,6 +502,7 @@ Nothing of the LAN test is left
     Should Be Equal    ${output}    0    a listener of the test is left
     ${accounts} =    Run module action    list-accounts
     Should Not Contain    ${accounts}    "lan1"
+    Should Not Contain    ${accounts}    "lan2"
     ${spokes} =    Run module action    list-spokes
     Should Not Contain    ${spokes}    ${ADDR_SPOKE}
     Should Not Contain    ${spokes}    ${MUTE_SPOKE}
@@ -431,6 +551,43 @@ Internet is closed
     Port is open from the pod    ${INTERNET}    443
     ${output} =    In client    ${EXIT_CHECK}
     Should Contain    ${output}    EXIT_CLOSED
+
+Internet is dropped
+    [Documentation]    Closed for an account without the right: the policy drops it, no exit rule takes it
+    ${before} =    Exit counter    exit_accepted
+    Internet is closed
+    ${after} =    Exit counter    exit_accepted
+    Should Be Equal    ${after}    ${before}
+
+Exit is open
+    ${output} =    In client    ${EXIT_CHECK}
+    Should Contain    ${output}    EXIT_OPEN
+
+Connect second client
+    [Documentation]    A second account, connected beside the kept client, in the container rw-client2
+    [Arguments]    ${name}
+    Run module action    add-account    {"name": "${name}"}
+    Save profile    ${name}
+    ${output} =    Execute Command    RW_KEEP_CLIENT=1 RW_CLIENT_NAME=rw-client2 bash /root/vpn-client.sh ${client_image} /root/rw-${name}.ovpn 2>&1
+    Should Contain    ${output}    connected
+
+Second client stayed connected
+    ${running} =    Execute Command    podman inspect -f '{{.State.Running}}' rw-client2
+    Should Be Equal    ${running}    true    the second client stopped
+    ${output} =    Execute Command    podman logs rw-client2 2>&1 | grep -c 'Initialization Sequence Completed'
+    Should Be Equal As Strings    ${output}    1    the second client connected again
+
+Remove second client
+    Execute Command    podman rm -f rw-client2
+    Execute Command    api-cli run module/${module_id}/remove-account --data '{"name": "lan2"}'
+    Execute Command    rm -f /root/rw-lan2.ovpn
+
+Give lan1 its rights back
+    [Timeout]    2 minutes
+    Remove kept client
+    Remove second client
+    Execute Command    api-cli run module/${module_id}/set-account-rights --data '{"name": "lan1", "allow_internet": true, "allow_lan": true}'
+    Execute Command    rm -f /root/rw-lan1-gw.ovpn
 
 Node is refused through the LAN
     LAN address is refused    ${NODE_LAN_IP}    22
@@ -503,7 +660,8 @@ Remove kept client and the fake nft
 Hook output for
     [Documentation]    Log lines and options of the connect hook for lan1, run by hand from ${trusted_ip}
     [Arguments]    ${trusted_ip}
-    ${output} =    Execute Command    runagent -m ${module_id} podman exec -e common_name=lan1 -e trusted_ip=${trusted_ip} openvpn-server sh -c 'f=$(mktemp) && /usr/local/bin/ovpn-connect $f 2>&1 >/dev/null; cat $f; rm -f $f'
+    # Without an address the hook gives no right: .250 is out of reach of the clients of the tests
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec -e common_name=lan1 -e trusted_ip=${trusted_ip} -e ifconfig_pool_remote_ip=10.66.0.250 openvpn-server sh -c 'f=$(mktemp) && /usr/local/bin/ovpn-connect $f 2>&1 >/dev/null; cat $f; rm -f $f'
     # Proves the hook wrote the options: an empty output would pass any Should Not Contain
     Should Contain    ${output}    push "dhcp-option DNS
     RETURN    ${output}

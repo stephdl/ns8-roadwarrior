@@ -10,12 +10,17 @@
 #   ovpn-mgmt kill NAME  disconnect every session of a certificate name, and tell the clients
 #                        to stop instead of reconnecting. Their session token stops working too.
 #   ovpn-mgmt s2s-kill NAME  disconnect a node from the link server of a hub
+#   ovpn-mgmt enforce NAME [--retry]  apply the rights of /run/ovpn/rights.json to the open sessions of an
+#                        account: an address in the set of a right it lost leaves the set, then the account is
+#                        killed. --retry: a kill failed before, so kill again if the account lacks a right.
 
 import json
 import os
 import socket
 import sys
 import time
+
+from ovpn_common import RIGHT_SETS, leave_sets, rights, set_members
 
 SOCKET = "/etc/openvpn/run/mgmt.sock"
 S2S_SOCKET = "/etc/openvpn/run/s2s-mgmt.sock"
@@ -84,19 +89,70 @@ def cut_tokens(name):
     os.replace(tmp, TOKEN_CUTOFF)
 
 
-def kill(name):
+def halt(name):
+    """Disconnect every session of the account. Return None if it has none, False if a kill failed."""
     # Before the kill: a client that reconnects at once must not get back in with its token
     cut_tokens(name)
     sessions = [c for c in clients() if c["name"].lower() == name.lower()]
     if not sessions:
         print(f"ERROR: common name '{name}' not found", file=sys.stderr)
-        sys.exit(1)
+        return None
     for session in sessions:
         # HALT tells the client to stop, the default RESTART makes it reconnect
         out = command(f"client-kill {session['cid']} HALT", ("SUCCESS", "ERROR"))
         print(out.strip(), file=sys.stderr)
         if "SUCCESS" not in out:
-            sys.exit(1)
+            return False
+    return True
+
+
+def kill(name):
+    if not halt(name):
+        sys.exit(1)
+
+
+def log(message):
+    print(f"ovpn-mgmt: {message}", file=sys.stderr, flush=True)
+
+
+def enforce(name, retry=False):
+    allowed = rights(name, log)
+    try:
+        sessions = clients()
+    except (FileNotFoundError, ConnectionRefusedError) as exc:
+        # Nothing listens on the socket: OpenVPN is starting or stopped, so no session is open
+        log(f"the server is not ready, no session of {name!r} is open: {exc}")
+        return
+    addresses = [c["vpn_address"] for c in sessions if c["name"].lower() == name.lower() and c["vpn_address"]]
+    if not addresses:
+        return
+    try:
+        members = set_members()
+    except OSError as exc:
+        log(f"{exc}: {name!r} is disconnected if it lacks a right")
+        members = None
+    failed = False
+    too_many = False
+    for address in addresses:
+        lost = [right for right, set_name in RIGHT_SETS.items()
+                if not allowed[right] and (retry or members is None or address in members[set_name])]
+        if not lost:
+            continue
+        too_many = True
+        # Out of the set first: the access closes even if the client ignores the kill.
+        # Delete only: the address may already belong to another account.
+        error = leave_sets(address, [RIGHT_SETS[right] for right in lost])
+        if error is not None:
+            log(f"cannot take {address} of {name!r} out of the sets: {error}")
+            failed = True
+    if too_many:
+        # None: the sessions left meanwhile, nothing stays open
+        if halt(name) is False:
+            failed = True
+        else:
+            log(f"{name!r} lost a right and is disconnected")
+    if failed:
+        sys.exit(1)
 
 
 def s2s_kill(name):
@@ -113,6 +169,10 @@ if __name__ == "__main__":
         kill(sys.argv[2])
     elif sys.argv[1:2] == ["s2s-kill"] and len(sys.argv) == 3:
         s2s_kill(sys.argv[2])
+    elif sys.argv[1:2] == ["enforce"] and len(sys.argv) == 3:
+        enforce(sys.argv[2])
+    elif sys.argv[1:2] == ["enforce"] and len(sys.argv) == 4 and sys.argv[3] == "--retry":
+        enforce(sys.argv[2], retry=True)
     else:
-        print("usage: ovpn-mgmt status|kill NAME|s2s-kill NAME", file=sys.stderr)
+        print("usage: ovpn-mgmt status|kill NAME|s2s-kill NAME|enforce NAME [--retry]", file=sys.stderr)
         sys.exit(2)

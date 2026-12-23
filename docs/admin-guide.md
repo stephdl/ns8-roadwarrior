@@ -354,6 +354,7 @@ the user name of the user domain: the login must match the certificate name.
 `list-accounts` returns, for each account, the certificate status, the authenticator status, the
 session state, the disabled flag, the creation and the last login time. It also returns
 `expires_at`, empty without an end date, and `expired`, true once the hub node has passed it.
+`allow_internet` and `allow_lan` are the saved rights of the account, see below.
 
 - `remove-account` revokes the certificate and closes the session.
 - `disable-account` closes the session and refuses every new one, in every login mode. The
@@ -409,6 +410,58 @@ What happens to an open session:
 - An end date the server cannot read refuses the account, with `error` in the login history. This
   happens if `expires_at` was changed by hand in `accounts.json`, and then `list-accounts` shows
   the account as expired. Set a new date with `set-account-expiry`.
+
+### Internet and local network per account
+
+Each account has two rights. `allow_internet` lets it go to the Internet through the hub.
+`allow_lan` lets it reach the networks behind the hub. Both are on for a new account, and for
+every account made before these rights.
+
+```sh
+api-cli run module/roadwarrior1/add-account --data '{"name": "john", "allow_internet": false}'
+api-cli run module/roadwarrior1/set-account-rights --data '{"name": "john", "allow_internet": true, "allow_lan": false}'
+```
+
+- `add-account` takes both fields as an option. A missing field gives the right.
+- `set-account-rights` needs the three fields. A missing field is an error and changes nothing.
+  An unknown account fails with `account_not_found`.
+- The settings of the hub stay the main switches. A right gives nothing while `full_tunnel` or
+  `lan_access` is off. The right is kept, and works when the setting is turned on again.
+- `list-accounts` returns the saved rights, whatever the settings of the hub.
+- A value other than `true` or `false`, written by hand in `accounts.json`, gives no right. The
+  module logs it. `set-account-rights` writes a clean value again.
+
+What a change does to an open session:
+
+- A removed right closes the access at once, and closes the session of that account. The other
+  users stay connected. The user connects again by hand. In password mode the user types the
+  password again. This also happens when the setting of the hub is off.
+- A given right keeps the session. It works at the next connection: the user turns the VPN off
+  and on.
+- If the session cannot be closed, `set-account-rights` fails and its log says so. The rights are
+  saved. Send the same values again: it closes the session this time, if the account still lacks
+  the right. Without such a failure, the same values again close nobody. They also write the
+  rights for the server again.
+- It works with the server stopped or still starting too: no session is open then.
+
+What the rights do not cover:
+
+- Every account still reaches the web apps of the nodes, a shared Samba DC on its ports, and SSH
+  of a node that opens it.
+- The resolver of the hub still answers every name, also to an account without the Internet
+  right. A DNS tunnel stays possible.
+- An account without the Internet right keeps its own Internet connection. A `redirect-gateway`
+  added to its profile gets nothing out through the hub.
+- With NetworkManager, that user has no Internet at all until the VPN connection is limited to its
+  own networks, as on a hub with `full_tunnel` off. Nothing leaks. The
+  [user guide](user-guide.md#linux-with-networkmanager) gives the option.
+
+If the hub cannot read or apply the rights at a login, the account reaches the nodes only, and the
+log of the server says why. If the hub cannot tell whether the VPN address still holds a right of
+its last user, it refuses the login with `error` in the login history.
+
+The rights are in `accounts.json`, so the backup, a restore, a clone and a move keep them. A
+downgrade to a version without them gives both rights back to every account.
 
 ### Profile
 
@@ -552,7 +605,7 @@ started by the OpenVPN service. Joining a computer to the domain through the VPN
 ## Backup, restore, clone and move
 
 The backup holds the settings, the PKI with the revocation list, the accounts with their end
-date, the authenticator secrets, the used codes, the login history and the VPN address of each
+date and their rights, the authenticator secrets, the used codes, the login history and the VPN address of each
 account. A node of a hub also keeps its link key and certificate. The access to the networks
 behind the hub and its list are kept, on or off.
 
