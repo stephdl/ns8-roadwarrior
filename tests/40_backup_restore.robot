@@ -7,7 +7,8 @@ ${LAN_NETWORK}    192.168.141.0/24
 
 *** Test Cases ***
 Turn on the full tunnel and list a LAN before the backup
-    ${config} =    Configuration    certificate_password    rwci.test    full_tunnel=true    lan_networks=["${LAN_NETWORK}"]
+    # Off, not on: a lost value reads as on, so only off can show the loss
+    ${config} =    Configuration    certificate_password    rwci.test    full_tunnel=true    lan_networks=["${LAN_NETWORK}"]    lan_access=false
     Run module action    configure-module    ${config}
 
 Set an end date on rwci before the backup
@@ -97,6 +98,11 @@ Check if the restore keeps the LAN networks
     Wait Until Keyword Succeeds    120 seconds    5 seconds    Server is running
     ${config} =    Run task    module/${module_id}/get-configuration    {}
     Should Be Equal    ${config}[lan_networks]    ${{ [$LAN_NETWORK] }}
+    Should Not Be True    ${config}[lan_access]
+    Should Be Equal    ${config}[lan_state]    off
+    # The kept list opens alone: the other settings are those of the backup
+    ${config} =    Configuration    certificate_password    rwci.test    full_tunnel=true    lan_networks=${NONE}    lan_access=true
+    Run module action    configure-module    ${config}
     Wait Until Keyword Succeeds    60 seconds    3 seconds    LAN is open
 
 Check if the restore keeps the VPN address of the account

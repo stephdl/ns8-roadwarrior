@@ -46,9 +46,16 @@ Validation error of
     RETURN    ${error}
 
 Configuration
-    [Documentation]    ${lan_networks} is a JSON list
-    [Arguments]    ${auth_mode}    ${user_domain}=    ${expose_ssh}=false    ${full_tunnel}=false    ${lan_networks}=[]
-    RETURN    {"host": "${node_ip}", "port": 11950, "network": "10.66.0.0/24", "auth_mode": "${auth_mode}", "user_domain": "${user_domain}", "totp_required": false, "expose_samba": false, "expose_ssh": ${expose_ssh}, "full_tunnel": ${full_tunnel}, "lan_networks": ${lan_networks}}
+    [Documentation]    ${lan_networks} is a JSON list, or ${NONE} to leave the field out. ${lan_access} is true or false, empty to leave the field out
+    [Arguments]    ${auth_mode}    ${user_domain}=    ${expose_ssh}=false    ${full_tunnel}=false    ${lan_networks}=[]    ${lan_access}=${EMPTY}
+    ${config} =    Set Variable    {"host": "${node_ip}", "port": 11950, "network": "10.66.0.0/24", "auth_mode": "${auth_mode}", "user_domain": "${user_domain}", "totp_required": false, "expose_samba": false, "expose_ssh": ${expose_ssh}, "full_tunnel": ${full_tunnel}
+    IF    $lan_networks is not None
+        ${config} =    Set Variable    ${config}, "lan_networks": ${lan_networks}
+    END
+    IF    $lan_access
+        ${config} =    Set Variable    ${config}, "lan_access": ${lan_access}
+    END
+    RETURN    ${config}}
 
 Save profile
     [Arguments]    ${name}
