@@ -22,16 +22,26 @@ import time
 HISTORY = "/etc/openvpn/history.jsonl"
 # Last login time of each account, so the accounts list does not read the whole history
 LAST_LOGIN = "/etc/openvpn/last-login.json"
-# Keep the file small: when it grows past MAX_BYTES, drop the oldest events down to KEEP_LINES.
-# The size check avoids reading the whole file in the connect hook, which blocks every client.
-MAX_BYTES = 4 * 1024 * 1024
-KEEP_LINES = 15000
+# Events older than a year are dropped, and at most KEEP_LINES events are kept.
+# The connect hook blocks every client, so the file is only rewritten past MAX_BYTES or once a day.
+# MAX_BYTES must stay above the size of KEEP_LINES events, or each event rewrites the file.
+MAX_AGE = 365 * 86400
+MAX_BYTES = 32 * 1024 * 1024
+KEEP_LINES = 100000
 
 
 def env_int(name):
     try:
         return int(os.environ.get(name, ""))
     except ValueError:
+        return 0
+
+
+def event_time(line):
+    """Return the time of an event, 0 when the line is unreadable"""
+    try:
+        return int(json.loads(line)["time"])
+    except (ValueError, KeyError, TypeError):
         return 0
 
 
@@ -49,9 +59,12 @@ def append(event):
             with open(tmp, "w") as f:
                 json.dump(last, f)
             os.replace(tmp, LAST_LOGIN)
-        if size > MAX_BYTES:
+        with open(HISTORY) as f:
+            oldest = event_time(f.readline())
+        # The extra day keeps a busy server from rewriting the file at each event
+        if size > MAX_BYTES or oldest < event["time"] - MAX_AGE - 86400:
             with open(HISTORY) as f:
-                lines = f.readlines()
+                lines = [line for line in f if event_time(line) >= event["time"] - MAX_AGE]
             tmp = HISTORY + ".tmp"
             with open(tmp, "w") as f:
                 f.writelines(lines[-KEEP_LINES:])
@@ -77,11 +90,15 @@ def read():
             lines = f.readlines()
     except FileNotFoundError:
         return []
+    # An idle server does not trim the file, so the old events are hidden here too
+    limit = int(time.time()) - MAX_AGE
     events = []
     for line in lines:
         try:
-            events.append(json.loads(line))
-        except ValueError:
+            event = json.loads(line)
+            if event["time"] >= limit:
+                events.append(event)
+        except (ValueError, KeyError, TypeError):
             continue
     return events
 
