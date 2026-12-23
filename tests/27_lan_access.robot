@@ -273,13 +273,17 @@ Create the test LANs
     Put File    ${CURDIR}/udp-stream.py    /root/rw-udp-stream.py
     Create a test LAN    rwlan141    rwci141    ${NODE_LAN_IP}    ${DEVICE}    ${SPOKE_DEVICE}
     Create a test LAN    rwlan142    rwci142    ${OTHER_NODE_IP}    ${OTHER_DEVICE}
-    ${rc} =    Execute Command    systemd-run --unit rwci-lan141 --collect ip netns exec rwlan141 python3 /root/rw-lan-listener.py ${DEVICE_PORT} && systemd-run --unit rwci-lan142 --collect ip netns exec rwlan142 python3 /root/rw-lan-listener.py ${DEVICE_PORT}
+    # Under SELinux, python3 started by "ip netns exec" cannot read /root: systemd joins the namespace instead
+    ${rc} =    Execute Command    systemd-run --unit rwci-lan141 --collect -p NetworkNamespacePath=/run/netns/rwlan141 python3 /root/rw-lan-listener.py ${DEVICE_PORT} && systemd-run --unit rwci-lan142 --collect -p NetworkNamespacePath=/run/netns/rwlan142 python3 /root/rw-lan-listener.py ${DEVICE_PORT}
     ...    return_rc=True    return_stdout=False
     Should Be Equal As Integers    ${rc}    0
     # The control of port 9100 needs a listener: the node may run none
-    ${rc} =    Execute Command    ss -Hltn 'sport = :9100' | grep -q . || systemd-run --unit rwci-node9100 --collect python3 /root/rw-lan-listener.py 9100 ${NODE_LAN_IP}
-    ...    return_rc=True    return_stdout=False
-    Should Be Equal As Integers    ${rc}    0
+    ${started} =    Execute Command    if ss -Hltn 'sport = :9100' | grep -q .; then echo no; else systemd-run --unit rwci-node9100 --collect python3 /root/rw-lan-listener.py 9100 ${NODE_LAN_IP} >/dev/null 2>&1 && echo yes; fi
+    Should Be True    $started in ("yes", "no")    the listener of port 9100 did not start
+    Service answers    rwci-lan141    ${DEVICE}    ${DEVICE_PORT}
+    Service answers    rwci-lan141    ${SPOKE_DEVICE}    ${DEVICE_PORT}
+    Service answers    rwci-lan142    ${OTHER_DEVICE}    ${DEVICE_PORT}
+    Service answers    rwci-node9100    ${NODE_LAN_IP}    9100    running=${{ $started == "yes" }}
     Run module action    add-account    {"name": "lan1"}
     Save profile    lan1
 
@@ -289,6 +293,26 @@ The node does not use
     # A comprehension cannot see the Robot variables: they come in as arguments of a lambda
     ${overlaps} =    Evaluate    (lambda used, net: sorted({n for n in used if re.match(r"[0-9.]+(/[0-9]+)?$", n) and ipaddress.ip_network(n, strict=False).overlaps(net)}))($used.split(), ipaddress.ip_network($network))    modules=ipaddress,re
     Should Be Empty    ${overlaps}    the node already uses ${overlaps}, inside the test LAN ${network}: creating it would cut the connection of the tests. Pick another network for the test LANs.
+
+Service answers
+    [Documentation]    The unit runs and its address answers from the node, else the message carries the journal of the unit
+    [Arguments]    ${unit}    ${address}    ${port}    ${running}=${True}
+    ${answers} =    Run Keyword And Return Status    Wait Until Keyword Succeeds    10s    1s    Port answers from the node    ${unit}    ${address}    ${port}    ${running}
+    IF    not ${answers}    Fail with the journal of    ${unit}    ${address}:${port} does not answer from the node
+
+Port answers from the node
+    [Arguments]    ${unit}    ${address}    ${port}    ${running}
+    IF    ${running}
+        ${rc} =    Execute Command    systemctl is-active -q ${unit}    return_rc=True    return_stdout=False
+        Should Be Equal As Integers    ${rc}    0    ${unit} is not active
+    END
+    ${rc} =    Execute Command    timeout 3 bash -c '</dev/tcp/${address}/${port}'    return_rc=True    return_stdout=False
+    Should Be Equal As Integers    ${rc}    0    ${address}:${port} is closed
+
+Fail with the journal of
+    [Arguments]    ${unit}    ${message}
+    ${journal} =    Execute Command    systemctl is-active ${unit}; journalctl -u ${unit} --no-pager -n 30 -o short-iso 2>&1
+    Fail    ${message}. State and journal of ${unit}:\n${journal}
 
 Create a test LAN
     [Arguments]    ${netns}    ${link}    ${node_address}    @{devices}
@@ -450,11 +474,12 @@ Remove kept client and close SSH
 
 Start the UDP stream
     [Documentation]    The device streams to the kept client for 2 minutes, through the replies of one flow the client opened
-    ${rc} =    Execute Command    systemd-run --unit rwci-udp141 --collect ip netns exec rwlan141 python3 /root/rw-udp-stream.py device ${STREAM_PORT} 120 && podman cp /root/rw-udp-stream.py rw-client:/tmp/udp-stream.py && podman exec -d rw-client python3 /tmp/udp-stream.py client ${DEVICE} ${STREAM_PORT} /tmp/stream
+    ${rc} =    Execute Command    systemd-run --unit rwci-udp141 --collect -p NetworkNamespacePath=/run/netns/rwlan141 python3 /root/rw-udp-stream.py device ${STREAM_PORT} 120 && podman cp /root/rw-udp-stream.py rw-client:/tmp/udp-stream.py && podman exec -d rw-client python3 /tmp/udp-stream.py client ${DEVICE} ${STREAM_PORT} /tmp/stream
     ...    return_rc=True    return_stdout=False
     Should Be Equal As Integers    ${rc}    0
     # The control: the stream arrives and keeps arriving before the change
-    Wait Until Keyword Succeeds    20s    1s    UDP stream received more than    0
+    ${arrives} =    Run Keyword And Return Status    Wait Until Keyword Succeeds    20s    1s    UDP stream received more than    0
+    IF    not ${arrives}    Fail with the journal of    rwci-udp141    the stream of the device never reached the client
     ${count} =    UDP datagrams received
     Wait Until Keyword Succeeds    5s    1s    UDP stream received more than    ${count}
 
