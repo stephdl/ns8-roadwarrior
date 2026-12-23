@@ -125,11 +125,11 @@ Client stayed connected
     Should Be Equal As Strings    ${output}    1    the client connected again
 
 Pushed options
-    [Documentation]    Sorted routes and DNS options the server pushed to the kept client
+    [Documentation]    Sorted routes, DNS and IPv6 options the server pushed to the kept client
     ${log} =    Execute Command    podman logs rw-client 2>&1 | grep -o "PUSH_REPLY,[^']*"
     Should Not Be Empty    ${log}    no PUSH_REPLY in the client log
     ${options} =    Evaluate
-    ...    sorted({o.strip() for o in $log.replace(chr(10), ",").split(",") if re.match(r"(route |dhcp-option |dns |redirect-gateway|block-outside-dns)", o.strip())})
+    ...    sorted({o.strip() for o in $log.replace(chr(10), ",").split(",") if re.match(r"(route |dhcp-option |dns |redirect-gateway|block-outside-dns|ifconfig-ipv6 |block-ipv6)", o.strip())})
     ...    modules=re
     RETURN    ${options}
 
@@ -155,3 +155,19 @@ Starts of the user server since
 Node time
     ${output} =    Execute Command    date +%s
     RETURN    ${output}
+
+VPN address of the client
+    ${output} =    Execute Command    podman exec rw-client ip -4 -o addr show dev tun0 | grep -o 'inet [0-9.]*' | cut -d' ' -f2
+    Should Match Regexp    ${output}    ^10\\.66\\.0\\.[0-9]+$    the client has no VPN address on tun0
+    RETURN    ${output}
+
+Saved address of
+    [Documentation]    Line of an account in the address file of the user server, empty if none
+    [Arguments]    ${name}
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server grep '^${name},' /etc/openvpn/ipp.txt
+    RETURN    ${output}
+
+Address is saved
+    [Arguments]    ${name}    ${address}
+    ${output} =    Saved address of    ${name}
+    Should Be True    $output.split(",")[:2] == [$name, $address]    ${name} is not saved with ${address}: ${output}

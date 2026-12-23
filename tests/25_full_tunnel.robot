@@ -10,6 +10,8 @@ ${NEW_ADDRESS}      11.22.33.44
 ${FAKE_NODE}        roadwarrior999
 ${FAKE_UUID}        00000000-0000-0000-0000-000000000999
 ${ROUTE_HOST}       rwci-exit.example.org
+${IPV6_SITE}        2606:4700:4700::1111
+@{FULL_TUNNEL_PUSH}    redirect-gateway def1 ipv6    ifconfig-ipv6 fdc8:5e1b:7d30::2/64 fdc8:5e1b:7d30::1    block-ipv6
 # Set by the case that adds the test route, read by its teardown
 ${traefik}          ${EMPTY}
 
@@ -17,8 +19,12 @@ ${traefik}          ${EMPTY}
 Check if a client gets nothing out while the full tunnel is off
     ${config} =    Run task    module/${module_id}/get-configuration    {}
     Should Be Equal    ${config}[full_tunnel]    ${FALSE}
+    Should Be Equal    ${config}[exit_state]    off
     Run module action    add-account    {"name": "exit1"}
     Save profile    exit1
+    # preresolve would keep a split tunnel client on an old address of the hub
+    ${output} =    Execute Command    grep -cx preresolve /root/rw-exit1.ovpn
+    Should Be Equal    ${output}    0
     # The client asks the default route itself: the hub must still drop its Internet traffic
     Execute Command    cp /root/rw-exit1.ovpn /root/rw-exit1-gw.ovpn && printf '\\nredirect-gateway def1\\n' >> /root/rw-exit1-gw.ovpn
     Connect kept client    exit1-gw
@@ -28,6 +34,8 @@ Check if a client gets nothing out while the full tunnel is off
     Should Contain    ${output}    HTTP/
     ${pushed} =    Pushed options
     Should Not Contain    ${pushed}    redirect-gateway def1
+    ${ipv6} =    Evaluate    [o for o in $pushed if "ipv6" in o]
+    Should Be Empty    ${ipv6}
     Set Suite Variable    ${pushed_off}    ${pushed}
 
 Check if the full tunnel restarts the user server once and pushes the default route
@@ -44,8 +52,37 @@ Check if the full tunnel restarts the user server once and pushes the default ro
     Connect kept client    exit1
     ${pushed} =    Pushed options
     # resolve-domains limits the VPN resolver to some domains, the rest stays the same
-    ${expected} =    Evaluate    sorted([o for o in $pushed_off if not o.startswith("dns server 0 resolve-domains")] + ["redirect-gateway def1"])
+    ${expected} =    Evaluate    sorted([o for o in $pushed_off if not o.startswith("dns server 0 resolve-domains")] + $FULL_TUNNEL_PUSH)
     Should Be Equal    ${pushed}    ${expected}
+    # The client of the test is Linux: block-outside-dns is for Windows only
+    Should Not Contain    ${pushed}    block-outside-dns
+
+Check if IPv6 goes into the tunnel and stops there
+    ${output} =    In client    ip -6 route get ${IPV6_SITE}
+    Should Contain    ${output}    dev tun0
+    # The client refuses at once: a packet the hub drops, or a CI without IPv6, would wait the 5 seconds
+    ${output} =    In client    s=$(date +%s); nc -z -w 5 ${IPV6_SITE} 443 && echo V6_OPEN || echo V6_CLOSED_AFTER_$(( $(date +%s) - s ))s
+    Should Match Regexp    ${output}    V6_CLOSED_AFTER_[0-2]s
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server cat /proc/sys/net/ipv6/conf/all/forwarding
+    Should Be Equal    ${output}    0
+
+Check if the profiles resolve the hub before they connect
+    [Documentation]    A kept tun would send the DNS query of a reconnect into the dead tunnel
+    Save profile    exit1
+    ${output} =    Execute Command    grep -cxE 'preresolve|persist-tun' /root/rw-exit1.ovpn
+    Should Be Equal    ${output}    2
+    # Both profiles of the zip: with the keys inside and with the keys apart
+    ${output} =    Execute Command
+    ...    api-cli run module/${module_id}/download-client-config --data '{"name": "exit1", "format": "zip"}' | python3 -c 'import base64,io,json,sys,zipfile; z=zipfile.ZipFile(io.BytesIO(base64.b64decode(json.load(sys.stdin)["archive"]))); p=[z.read(n).decode().splitlines() for n in z.namelist() if n.endswith(".ovpn")]; print(len(p), sum("preresolve" in l and "persist-tun" in l for l in p))'
+    Should Be Equal    ${output}    2 2
+
+Check if only Windows clients get block-outside-dns
+    ${output} =    Options of the hook for    IV_PLAT=win
+    Should Contain    ${output}    push "block-outside-dns"
+    ${output} =    Options of the hook for    IV_PLAT=linux
+    Should Not Contain    ${output}    block-outside-dns
+    ${output} =    Options of the hook for
+    Should Not Contain    ${output}    block-outside-dns
 
 Check if HTTPS and UDP leave from the hub node
     ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server nft list chain inet roadwarrior exit_nat
@@ -131,11 +168,45 @@ Check if the users stay connected while the hub changes
     [Teardown]    Execute Command    api-cli run module/${traefik}/delete-route --data '{"instance": "rwci-exit"}'
 
 Check if a new client gets out after a restart of the user server
+    [Documentation]    exit1 is saved before the restart, by the write every 30 seconds or at the stop: another account cannot take its address
+    ${address1} =    VPN address of the client
+    Run module action    add-account    {"name": "exit2"}
+    Save profile    exit2
+    # A running client would reconnect before the second account
+    Remove kept client
     Execute Command    runagent -m ${module_id} systemctl --user restart openvpn-hub-server
     Wait Until Keyword Succeeds    60s    3s    Server is running
+    Address is saved    exit1    ${address1}
+    Connect kept client    exit2
+    ${address2} =    VPN address of the client
+    Should Not Be Equal    ${address2}    ${address1}    the second account took the address of the first one
+    Remove kept client
     Connect kept client    exit1
+    ${address} =    VPN address of the client
+    Should Be Equal    ${address}    ${address1}
     ${output} =    In client    ${EXIT_CHECK}
     Should Contain    ${output}    EXIT_OPEN
+    Set Suite Variable    ${address1}
+    Set Suite Variable    ${address2}
+    [Teardown]    User server is up
+
+Check if an account keeps its address after a kill of the user server
+    [Documentation]    exit2 got its address after the last start: only the write every 30 seconds saves it
+    Wait Until Keyword Succeeds    60s    3s    Address is saved    exit2    ${address2}
+    ${id} =    Start id of the user server
+    Remove kept client
+    Execute Command    runagent -m ${module_id} podman kill --signal KILL openvpn-server
+    Wait Until Keyword Succeeds    60s    3s    User server started again    ${id}
+    Connect kept client    exit1
+    ${address} =    VPN address of the client
+    Should Be Equal    ${address}    ${address1}
+    Remove kept client
+    Connect kept client    exit2
+    ${address} =    VPN address of the client
+    Should Be Equal    ${address}    ${address2}
+    ${output} =    In client    ${EXIT_CHECK}
+    Should Contain    ${output}    EXIT_OPEN
+    [Teardown]    User server is up
 
 Check if a save without full_tunnel keeps it on
     ${id} =    Start id of the user server
@@ -147,6 +218,20 @@ Check if a save without full_tunnel keeps it on
     ${after} =    Start id of the user server
     Should Be Equal    ${after}    ${id}
     Client stayed connected
+
+Check if a running client comes back by itself after a long outage
+    [Documentation]    The profile holds the address of the node: the reconnect needs no DNS
+    Execute Command    runagent -m ${module_id} systemctl --user stop openvpn-hub-server
+    # The handshake fails after 60 seconds: the outage is longer than the keepalive
+    Wait Until Keyword Succeeds    150s    5s    Client log contains    TLS handshake failed
+    ${output} =    Execute Command    podman logs rw-client 2>&1 | grep -c 'Initialization Sequence Completed'
+    Should Be Equal As Strings    ${output}    1
+    Execute Command    runagent -m ${module_id} systemctl --user start openvpn-hub-server
+    Wait Until Keyword Succeeds    60s    3s    Server is running
+    Wait Until Keyword Succeeds    180s    5s    Client connected again
+    ${output} =    In client    ${EXIT_CHECK}
+    Should Contain    ${output}    EXIT_OPEN
+    [Teardown]    User server is up
 
 Check if the exit closes when the masquerade cannot load
     # Stands for a kernel without the masquerade: the node access must stay
@@ -161,12 +246,16 @@ Check if the exit closes when the masquerade cannot load
     Should Contain    ${output}    EXIT_CLOSED
     ${output} =    In client    ${TRAEFIK_CHECK}
     Should Contain    ${output}    HTTP/
+    ${config} =    Run task    module/${module_id}/get-configuration    {}
+    Should Be Equal    ${config}[exit_state]    closed
     Restore the real nft
     ${rc} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server ovpn-firewall
     ...    return_rc=True    return_stdout=False
     Should Be Equal As Integers    ${rc}    0
     ${output} =    In client    ${EXIT_CHECK}
     Should Contain    ${output}    EXIT_OPEN
+    ${config} =    Run task    module/${module_id}/get-configuration    {}
+    Should Be Equal    ${config}[exit_state]    open
     [Teardown]    Restore the real nft
 
 Check if turning the full tunnel off closes the exit
@@ -175,6 +264,8 @@ Check if turning the full tunnel off closes the exit
     Run module action    configure-module    ${config}
     Wait Until Keyword Succeeds    60s    3s    Server is running
     Wait Until Keyword Succeeds    10s    1s    User server started once since    ${since}
+    ${config} =    Run task    module/${module_id}/get-configuration    {}
+    Should Be Equal    ${config}[exit_state]    off
     Connect kept client    exit1-gw
     ${output} =    In client    ${EXIT_CHECK}
     Should Contain    ${output}    EXIT_CLOSED
@@ -183,7 +274,9 @@ Check if turning the full tunnel off closes the exit
     ${pushed} =    Pushed options
     Should Be Equal    ${pushed}    ${pushed_off}
     Remove kept client
+    # 30_password changes the login mode, which needs no account left
     Run module action    remove-account    {"name": "exit1"}
+    Run module action    remove-account    {"name": "exit2"}
 
 *** Keywords ***
 Address is refused
@@ -209,12 +302,41 @@ Hosts-changed handler completed since
     ${output} =    Execute Command    journalctl --since @${since} _UID=$(id -u ${module_id}) -o cat | grep -c '/event/hosts-changed exited with status "completed"'
     Should Not Be Equal As Strings    ${output}    0
 
+User server is up
+    Execute Command    runagent -m ${module_id} systemctl --user start openvpn-hub-server
+    Wait Until Keyword Succeeds    60s    3s    Server is running
+
+Client log contains
+    [Arguments]    ${text}
+    ${output} =    Execute Command    podman logs rw-client 2>&1 | grep -cF '${text}'
+    Should Not Be Equal As Strings    ${output}    0
+
+Client connected again
+    ${output} =    Execute Command    podman logs rw-client 2>&1 | grep -c 'Initialization Sequence Completed'
+    Should Be Equal As Strings    ${output}    2
+
+User server started again
+    [Arguments]    ${id}
+    ${after} =    Start id of the user server
+    Should Not Be Equal    ${after}    ${id}
+    Server is running
+
+Options of the hook for
+    [Documentation]    Options the connect hook writes for exit1, run by hand with the given platform in its environment
+    [Arguments]    ${platform}=${EMPTY}
+    ${env} =    Set Variable If    $platform    -e ${platform}    ${EMPTY}
+    ${output} =    Execute Command    runagent -m ${module_id} podman exec -e common_name=exit1 ${env} openvpn-server sh -c 'f=$(mktemp) && /usr/local/bin/ovpn-connect $f >/dev/null 2>&1; cat $f; rm -f $f'
+    # Proves the hook wrote the options: an empty output would pass any Should Not Contain
+    Should Contain    ${output}    push "redirect-gateway def1 ipv6"
+    RETURN    ${output}
+
 Restore the real nft
     Execute Command    runagent -m ${module_id} podman exec openvpn-server sh -c 'nft=$(command -v nft) && if [ -e $nft.real ]; then mv -f $nft.real $nft; fi'
 
 Clean up the full tunnel test
     Remove kept client
     Execute Command    api-cli run module/${module_id}/remove-account --data '{"name": "exit1"}'
+    Execute Command    api-cli run module/${module_id}/remove-account --data '{"name": "exit2"}'
     Execute Command    ip link del rwci0
     Execute Command    redis-cli hdel cluster/module_node ${FAKE_NODE} && redis-cli del module/${FAKE_NODE}/environment
-    Execute Command    rm -f /root/rw-exit1.ovpn /root/rw-exit1-gw.ovpn /root/fake-nft.sh
+    Execute Command    rm -f /root/rw-exit1.ovpn /root/rw-exit1-gw.ovpn /root/rw-exit2.ovpn /root/fake-nft.sh

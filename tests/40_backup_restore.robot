@@ -11,11 +11,14 @@ Record the PKI before the backup
     ${ca} =    Fingerprint    ca.crt
     ${cert} =    Fingerprint    issued/rwci.crt
     ${accounts} =    Run module action    list-accounts
+    # rwci connected in 30_password: the restart of the full tunnel or the write every 30 seconds saves it
+    ${address} =    Wait Until Keyword Succeeds    60s    3s    Address of rwci is saved
     ${uuid} =    Module environment    MODULE_UUID
     ${node} =    Module environment    NODE_ID
     Set Suite Variable    ${ca_sum}    ${ca}
     Set Suite Variable    ${cert_sum}    ${cert}
     Set Suite Variable    ${accounts_before}    ${accounts}
+    Set Suite Variable    ${address_before}    ${address}
     Set Suite Variable    ${module_uuid}    ${uuid}
     Set Suite Variable    ${module_node}    ${node}
     Set Suite Variable    ${old_module_id}    ${module_id}
@@ -74,6 +77,11 @@ Check if the restore keeps the full tunnel
     Should Be Equal    ${config}[full_tunnel]    ${TRUE}
     Wait Until Keyword Succeeds    30 seconds    3 seconds    Exit rules are loaded
 
+Check if the restore keeps the VPN address of the account
+    Wait Until Keyword Succeeds    120 seconds    5 seconds    Server is running
+    ${address} =    Saved address of    rwci
+    Should Be Equal    ${address}    ${address_before}
+
 Check if a profile made before the backup still connects
     Wait Until Keyword Succeeds    120 seconds    5 seconds    Server is running
     # The account has an authenticator: the client gets the code challenge, which proves
@@ -88,6 +96,11 @@ Remove the test backup
     END
 
 *** Keywords ***
+Address of rwci is saved
+    ${address} =    Saved address of    rwci
+    Should Match Regexp    ${address}    ^rwci,10\\.66\\.0\\.[0-9]+(,|$)
+    RETURN    ${address}
+
 Exit rules are loaded
     ${output} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server nft list chain inet roadwarrior exit
     Should Contain    ${output}    accept
