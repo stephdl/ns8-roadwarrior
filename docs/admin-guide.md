@@ -114,7 +114,7 @@ EOF
 - `user_domain`: the user domain, required with `certificate_password`.
 - `totp_required`: refuse the accounts without an authenticator. Needs `certificate_password`.
 - `expose_samba`: open the ports of the Samba domain controller of the node, and push a route to
-  it.
+  it. See [A domain controller on the hub node](#a-domain-controller-on-the-hub-node).
 - `expose_ssh`: accept SSH from the VPN users, on the ports where sshd answers.
 - `full_tunnel`: on a hub only, send all the traffic of the users through the hub to the Internet.
   The Settings page calls it **Send all the traffic through the hub**. A request without it keeps
@@ -142,6 +142,25 @@ What the VPN users reach on a node:
 
 The SSH port is the one where sshd answers among the ports the node firewall opens. The module
 checks it at each save: after you move sshd, save the settings again.
+
+### A domain controller on the hub node
+
+A domain controller can run on the same node as the hub, even on the main address of the node.
+With `expose_samba` on, the users reach it through the VPN, and it sees their VPN address.
+
+- A domain controller on an address of the main card of the node, the main address or a second
+  one: on that address only the Samba ports and ping are open. SSH, cluster-admin on 80 and 443,
+  9090 and 9100 stay closed, even with `expose_ssh` on.
+- A domain controller on another card of the node, or on another node: its address opens what the
+  table above lists for a node. 80 and 443 are open, cluster-admin included, and SSH with
+  `expose_ssh` on. 9090 and 9100 stay closed. This is as before.
+- A user at the office, on a private network, gets no route to the domain controller when it is
+  also the address of the server. The computer reaches it directly over the LAN. The realm still
+  resolves through the VPN.
+- If the router of the office hides the source of the connections it forwards from the Internet
+  to the hub, every user looks like an office user. The users outside then do not reach this
+  domain controller.
+- After you add a domain controller, or change its address, save the settings of the hub again.
 
 ### All the traffic through the hub
 
