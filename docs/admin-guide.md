@@ -736,3 +736,7 @@ network and at the server first. See [Require the post-quantum key exchange](#re
 
 A node shows its link down on the Nodes page: check that the hub runs and that the cluster VPN
 between both nodes works.
+
+cluster-admin answers 403: its route allows only the VPN network, and you are outside the VPN or
+the VPN is down. Connect the VPN, or open the route again from SSH on the leader with the command
+of [Keep cluster-admin for the VPN](#keep-cluster-admin-for-the-vpn).
