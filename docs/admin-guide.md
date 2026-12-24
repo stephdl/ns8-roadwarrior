@@ -652,14 +652,15 @@ To keep cluster-admin for the VPN users, paste the VPN network in **Allow access
 for an IP address.
 
 When the VPN is down, cluster-admin then answers 403 to everyone. Keep SSH access to the leader.
-This command reads the route again and removes only its list, since `set-route` writes the whole
-route:
+To open it again, read the route, empty its list of allowed addresses, and write it back:
 
 ```sh
-api-cli run module/traefik1/set-route --data "$(api-cli run module/traefik1/get-route --data '{"instance": "cluster-admin"}' | python3 -c 'import json,sys; r=json.load(sys.stdin); r["ip_allowlist"]=[]; print(json.dumps(r))')"
+api-cli run module/traefik1/get-route --data '{"instance": "cluster-admin"}' |
+  jq '.ip_allowlist = []' |
+  api-cli run module/traefik1/set-route --data -
 ```
 
-Replace `traefik1` with the Traefik instance of the leader.
+Replace `traefik1`, twice, with the Traefik instance of the leader.
 
 ## Windows computers in the domain
 
