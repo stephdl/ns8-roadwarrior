@@ -140,6 +140,8 @@
             <cv-tile light class="settings-section">
               <div class="section-intro">
                 <h3>{{ $t("settings.network_title") }}</h3>
+                <p>{{ $t("settings.network_intro") }}</p>
+                <p>{{ $t("settings.protocol_intro") }}</p>
               </div>
               <div class="section-body">
                 <NsTextInput
@@ -202,6 +204,7 @@
             <cv-tile light class="settings-section">
               <div class="section-intro">
                 <h3>{{ $t("settings.security_title") }}</h3>
+                <p>{{ $t("settings.security_intro") }}</p>
               </div>
               <div class="section-body">
                 <label class="bx--label">{{ $t("settings.auth_mode") }}</label>
@@ -301,6 +304,13 @@
             <div class="section-intro">
               <h3>{{ $t("settings.reach_title") }}</h3>
               <p>{{ $t("settings.reach_helper") }}</p>
+              <p v-if="mode === 'hub'">
+                {{
+                  $t("settings.reach_internet_intro", {
+                    option: $t("settings.full_tunnel"),
+                  })
+                }}
+              </p>
             </div>
             <div class="section-body">
               <h4 v-if="mode === 'hub'">
