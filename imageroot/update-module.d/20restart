@@ -16,3 +16,5 @@ fi
 # try-restart leaves alone the units of the other mode
 systemctl --user try-restart openvpn-hub.service openvpn-hub-server.service openvpn-hub-dns.service \
     openvpn-s2s.service openvpn-spoke.service
+# Every server has just read the new files: the next save must not drop the users again
+rm -f ovpn/restart-needed

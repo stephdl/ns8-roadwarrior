@@ -85,6 +85,10 @@ Update roadwarrior to the image under test
     Should Be Equal    ${ca_after}    ${ca}    the update must keep the CA
     ${output} =    Execute Command    runagent -m ${module_id} systemctl --user is-active openvpn-hub openvpn-hub-server openvpn-hub-dns openvpn-s2s openvpn-spoke
     Should Be Equal    ${output}    active\nactive\nactive\nactive\nactive
+    # The update restarted every server: the next save must not drop the users
+    ${rc} =    Execute Command    runagent -m ${module_id} test ! -e ovpn/restart-needed
+    ...    return_rc=True  return_stdout=False
+    Should Be Equal As Integers    ${rc}  0
     Wait Until Keyword Succeeds    60s    3s    Spoke is connected
     Connect kept client    rwupdate
     ${pushed_after} =    Pushed options

@@ -25,9 +25,9 @@ subprocess.run(["systemctl", "--user", "disable", "--now", *others], check=False
 # The spoke of a hub starts once the hub signed its certificate, in 85spoke
 servers = [unit for unit in units if not (om.mode() == "hub" and unit == "openvpn-spoke.service")]
 systemctl("enable", *units)
-if os.path.exists("ovpn/restart-needed"):
+if os.path.exists(om.RESTART_NEEDED):
     systemctl("restart", *servers)
-    os.unlink("ovpn/restart-needed")
+    os.unlink(om.RESTART_NEEDED)
 elif om.mode() != "spoke":
     # Only the resolver lists changed: no client is dropped
     systemctl("reload-or-restart", om.DNS_UNIT)

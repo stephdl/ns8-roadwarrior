@@ -30,6 +30,8 @@ CONTAINER = "openvpn-server"
 S2S_CONTAINER = "openvpn-s2s"
 RUNTIME_DIR = "ovpn"
 SERVER_ENV = "ovpn/server.env"
+# Left while the running user server has not read the last server.env: the next save restarts it
+RESTART_NEEDED = "ovpn/restart-needed"
 S2S_ENV = "ovpn/s2s.env"
 # Addresses the exit of the users never reaches, read by ovpn-firewall
 FIREWALL_ENV = "ovpn/firewall.env"
@@ -645,13 +647,20 @@ def spoke_hub_endpoint(rdb):
     return node_vpn_ip(rdb, node_id), port
 
 
-def write_if_changed(path, text):
+def touch(path):
+    open(path, "w").close()
+
+
+def write_if_changed(path, text, marker=None):
     try:
         with open(path) as f:
             if f.read() == text:
                 return False
     except FileNotFoundError:
         pass
+    if marker:
+        # Before the file: cut in between, the next save would see no change
+        touch(marker)
     write_text(path, text)
     return True
 
@@ -881,7 +890,7 @@ def write_server_runtime(rdb, skip_module=""):
         # A change restarts the user server, so every session starts again under the new rule
         "OVPN_REQUIRE_POST_QUANTUM": str(is_true(conf["OVPN_REQUIRE_POST_QUANTUM"])),
     }
-    if write_if_changed(SERVER_ENV, env_text(server_env)):
+    if write_if_changed(SERVER_ENV, env_text(server_env), marker=RESTART_NEEDED):
         changed.add(SERVER_UNIT)
     write_text(HOSTS, "".join(f"{addresses[host]} {host}\n" for host in hosts))
     dnsmasq = "domain-needed\n"
@@ -1002,7 +1011,7 @@ def apply_runtime(changed, strict=False):
     """Restart what must restart, and let the resolver read its lists again.
 
     The user server never restarts here: the admin may be connected through it. Its routes and
-    domains apply at the next session, and server.env only changes with configure-module.
+    domains apply at the next session. A change of server.env leaves RESTART_NEEDED for the next save.
     With strict, a failed reload of the rules ends the process: a save must not look done.
     """
     # A unit writes the runtime files before it starts: it would wait for our lock forever
