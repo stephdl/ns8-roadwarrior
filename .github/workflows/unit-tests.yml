@@ -23,3 +23,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: tests/unit/run.sh ui
+  server-unit-tests:
+    name: "Server scripts"
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: tests/unit/run.sh server
