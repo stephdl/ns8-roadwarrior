@@ -29,3 +29,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: tests/unit/run.sh server
+  shellcheck:
+    name: "shellcheck"
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: tests/unit/run.sh shell

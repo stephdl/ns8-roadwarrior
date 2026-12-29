@@ -87,7 +87,7 @@ tests/unit/run.sh
 ```
 
 `tests/unit/run.sh ui` runs only the tests of the browser code, `server` those of the server
-scripts.
+scripts, and `shell` runs shellcheck.
 
 The Robot Framework tests in [tests/](tests/) install the module, then connect real OpenVPN
 clients from the node: certificate mode, password mode with an authenticator, backup and restore.
