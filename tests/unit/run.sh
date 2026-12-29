@@ -32,8 +32,8 @@ for version in "${versions[@]}"; do
         image=$(sed -n 's/^FROM //p' "${root}/openvpn-server/Containerfile")
         echo "== Server scripts, ${image}"
         podman run --rm --security-opt label=disable --volume "${root}:/src:ro" --workdir /src \
-            --env PYTHONDONTWRITEBYTECODE=1 "${image}" \
-            sh -c 'apk add -q --no-cache python3 py3-ldap3 py3-pytest &&
+            --env PYTHONDONTWRITEBYTECODE=1 --env THROWAWAY_CONTAINER=1 "${image}" \
+            sh -c 'apk add -q --no-cache python3 py3-ldap3 py3-pytest easy-rsa openvpn &&
                 exec python3 -m pytest -q -p no:cacheprovider tests/unit/server'
         continue
     fi

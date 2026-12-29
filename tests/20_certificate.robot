@@ -96,6 +96,17 @@ Check if a removed account cannot connect
     ${output} =    Execute Command    journalctl --since -2min | grep -c 'certificate revoked: CN=laptop1'
     Should Not Be Equal As Strings    ${output}    0
 
+Check if a name left by an interrupted add-account can be used
+    [Documentation]    The cut leaves a certificate with no account
+    ${rc} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server ovpn-pki add rwcut
+    ...    return_rc=True  return_stdout=False
+    Should Be Equal As Integers    ${rc}  0
+    Run module action    add-account    {"name": "rwcut"}
+    Save profile    rwcut
+    ${output} =    Connect client    rwcut
+    Should Contain    ${output}    connected
+    Run module action    remove-account    {"name": "rwcut"}
+
 Check if a removed name can be added again
     Run module action    add-account    {"name": "laptop1"}
     Save profile    laptop1

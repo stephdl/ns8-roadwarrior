@@ -7,9 +7,9 @@
 
 # PKI of the server. Keys never leave the volume, except inside a client profile.
 #   ovpn-pki init                  create the CA and the server keys once
-#   ovpn-pki add NAME              issue a client certificate
+#   ovpn-pki add NAME              issue a client certificate, and revoke an earlier one of the name
 #   ovpn-pki revoke NAME           revoke it and publish the new CRL
-#   ovpn-pki renew NAME            revoke the certificate of NAME and issue a new one
+#   ovpn-pki renew NAME            same as add
 #   ovpn-pki profile NAME          print the client profile
 #   ovpn-pki list                  print "name status expiry" for every client certificate
 #   ovpn-pki ca-expiry             print the CA expiry date
@@ -33,6 +33,8 @@ export EASYRSA_CURVE=secp384r1
 export EASYRSA_CRL_DAYS=3650
 export EASYRSA_CERT_EXPIRE=3650
 export EASYRSA_CA_EXPIRE=7300
+# A killed easyrsa leaves its lock file behind and blocks every later command: flock replaces it
+export EASYRSA_NO_LOCKFILE=1
 easyrsa=/usr/share/easy-rsa/easyrsa
 pki=${EASYRSA_PKI}
 
@@ -47,6 +49,12 @@ s2s_valid() {
 }
 
 case "$1" in
+init|add|revoke|renew)
+    # An interrupted action may have left its command running here: wait for it
+    mkdir -p /etc/openvpn/run
+    exec 9>/etc/openvpn/run/pki.lock
+    flock 9
+    ;;
 s2s-*)
     # The server container creates the PKI at start while the module may already sign a node
     mkdir -p /etc/openvpn/run
@@ -66,27 +74,26 @@ init)
         openvpn --genkey auth-token "${pki}/auth-token.key"
     fi
     ;;
-add)
+add|revoke|renew)
     name=${2:?name}
-    # A crash between two steps can leave files of a name without a valid certificate.
     # Compare the name as a plain string: a dot in it must not match another name.
-    if ! awk -F'\t' -v cn="/CN=${name}" '$1 == "V" && $6 == cn {found=1} END {exit !found}' "${pki}/index.txt"; then
-        rm -f "${pki}/reqs/${name}.req" "${pki}/issued/${name}.crt" "${pki}/private/${name}.key"
+    certs=$(awk -F'\t' -v cn="/CN=${name}" '$6 == cn {print $1 ":" $4}' "${pki}/index.txt")
+    for cert in ${certs}; do
+        if [ "${cert%%:*}" = "V" ]; then
+            # easyrsa revokes issued/NAME.crt, which a crash may have left out
+            cp "${pki}/certs_by_serial/${cert#*:}.pem" "${pki}/issued/${name}.crt"
+            "${easyrsa}" revoke "${name}" >&2
+        fi
+    done
+    # Also without a valid certificate: a crash may have come between the revocation and the CRL
+    if [ -n "${certs}" ]; then
+        "${easyrsa}" gen-crl >&2
     fi
-    "${easyrsa}" build-client-full "${name}" nopass >&2
-    ;;
-revoke)
-    name=${2:?name}
-    "${easyrsa}" revoke "${name}" >&2
-    "${easyrsa}" gen-crl >&2
     # The serial stays in the CRL: freeing the name lets the account come back with a new certificate
     rm -f "${pki}/reqs/${name}.req" "${pki}/issued/${name}.crt" "${pki}/private/${name}.key"
-    ;;
-renew)
-    name=${2:?name}
-    # Same account, new key: the old profile is refused from now on
-    "$0" revoke "${name}"
-    "$0" add "${name}"
+    if [ "$1" != "revoke" ]; then
+        "${easyrsa}" build-client-full "${name}" nopass >&2
+    fi
     ;;
 profile)
     name=${2:?name}
