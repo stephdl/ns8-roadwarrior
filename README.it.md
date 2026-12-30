@@ -29,11 +29,11 @@ traffico Internet degli utenti passa dall'hub ed esce con l'indirizzo del nodo h
 `lan_access` attivo, gli utenti raggiungono anche le reti di `lan_networks` dietro il nodo hub,
 come una stampante o un NAS.
 
-Ogni account riceve un certificato in un profilo `.ovpn`. In modalità password l'utente digita
-anche la password del dominio utente, e un codice di un'app di autenticazione quando l'account
-ne ha una. Un account può avere una data di fine: da quel momento viene rifiutato e la sua
-sessione aperta si chiude. Ogni account può essere tenuto fuori da Internet o dalla rete locale
-dell'hub, e raggiunge comunque le app.
+Ogni account riceve un certificato in un profilo `.ovpn`. In modalità password l'utente digita anche
+la password del dominio utente, e un codice di un'app di autenticazione quando l'account ne ha una.
+Un account può avere una data di fine: da quel momento viene rifiutato e la sua sessione aperta si
+chiude. Ogni account può essere tenuto fuori da Internet o dalla rete locale dell'hub, e raggiunge
+comunque le app.
 
 ## Documentazione
 
@@ -42,8 +42,8 @@ dell'hub, e raggiunge comunque le app.
   problemi.
 - [Guida utente](docs/it/user-guide.md): per gli utenti della VPN. Installare il client su Windows,
   Linux, macOS o su un telefono, importare il file `.ovpn`, connettersi, verificare.
-- [Come funziona la rete](docs/it/network.md): il percorso di un pacchetto, l'accesso, dove possono
-  andare i pacchetti, il DNS, l'hub e i suoi nodi.
+- [Come funziona la rete](docs/it/network.md): per gli sviluppatori del modulo. Il percorso di un
+  pacchetto, l'accesso, le regole del firewall, il DNS, l'hub e i suoi nodi.
 
 ## Avvio rapido
 
@@ -72,15 +72,14 @@ il profilo e consegnarlo all'utente insieme alla [guida utente](docs/it/user-gui
 - I dispositivi della LAN vedono l'indirizzo del nodo hub, non quello dell'utente. Un nodo del
   cluster che non è un nodo di questo hub viene raggiunto come qualsiasi computer della LAN, SSH
   compreso.
-- Una sessione di NetworkManager aperta mentre cambia `lan_access` o `lan_networks` perde le
-  rotte del tunnel alla riconnessione successiva: l'utente spegne e riaccende la VPN.
 - Solo IPv4. Con `full_tunnel` attivo, i client rifiutano IPv6, che quindi non esce fuori dal
   tunnel.
 - Con `full_tunnel` attivo, gli utenti hanno bisogno di un nuovo profilo per ritornare da soli
   dopo una lunga interruzione. Windows, macOS e i telefoni non sono stati provati con questa
   opzione, NetworkManager solo in un container.
-- Una sessione di NetworkManager aperta mentre cambia `full_tunnel` perde le rotte del tunnel:
-  l'utente spegne e riaccende la VPN.
+- Una sessione di NetworkManager aperta mentre cambia `full_tunnel`, `lan_access` o `lan_networks`
+  perde le rotte del tunnel, subito per `full_tunnel`, alla riconnessione successiva per gli altri
+  due: l'utente spegne e riaccende la VPN.
 - `host`, `port`, `network` e `auth_mode` non possono cambiare finché esistono account.
 - L'autenticatore viene configurato dall'amministratore, insieme all'utente, dalla pagina
   Account.

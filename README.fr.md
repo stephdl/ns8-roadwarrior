@@ -43,8 +43,8 @@ l'écart d'Internet ou du réseau local du hub, et accède toujours aux applicat
 - [Guide de l'utilisateur](docs/fr/user-guide.md) : pour les utilisateurs du VPN. Installer le
   client sur Windows, Linux, macOS ou un téléphone, importer le fichier `.ovpn`, se connecter,
   vérifier.
-- [Fonctionnement du réseau](docs/fr/network.md) : le trajet d'un paquet, la connexion, les
-  destinations possibles des paquets, le DNS, le hub et ses nœuds.
+- [Fonctionnement du réseau](docs/fr/network.md) : pour les développeurs du module. Le trajet d'un
+  paquet, la connexion, les règles du pare-feu, le DNS, le hub et ses nœuds.
 
 ## Démarrage rapide
 
@@ -74,15 +74,14 @@ téléchargez son profil et donnez-le à l'utilisateur avec le
 - Les appareils du LAN voient l'adresse du nœud hub, pas celle de l'utilisateur. Un nœud du
   cluster qui n'est pas un nœud de ce hub est joint comme n'importe quel ordinateur du LAN, SSH
   compris.
-- Une session NetworkManager ouverte pendant que `lan_access` ou `lan_networks` change perd ses
-  routes du tunnel à sa prochaine reconnexion : l'utilisateur désactive puis réactive le VPN.
 - IPv4 uniquement. Avec `full_tunnel` activé, les clients refusent IPv6, qui ne fuit donc pas
   hors du tunnel.
 - Avec `full_tunnel` activé, les utilisateurs ont besoin d'un nouveau profil pour revenir d'eux-mêmes
   après une longue coupure. Windows, macOS et les téléphones ne sont pas testés avec cette option,
   NetworkManager seulement dans un conteneur.
-- Une session NetworkManager ouverte pendant que `full_tunnel` change perd ses routes du tunnel :
-  l'utilisateur désactive puis réactive le VPN.
+- Une session NetworkManager ouverte pendant que `full_tunnel`, `lan_access` ou `lan_networks`
+  change perd ses routes du tunnel, aussitôt pour `full_tunnel`, à sa prochaine reconnexion pour les
+  deux autres : l'utilisateur désactive puis réactive le VPN.
 - `host`, `port`, `network` et `auth_mode` ne peuvent pas changer tant que des comptes existent.
 - L'authentificateur est configuré par l'administrateur, avec l'utilisateur, depuis la page
   Comptes.

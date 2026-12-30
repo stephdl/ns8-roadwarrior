@@ -2,7 +2,9 @@
 
 [English](../network.md) · [Français](../fr/network.md) · [Español](../es/network.md) · [Italiano](../it/network.md) · **Deutsch**
 
-Diese Seite erklärt den Weg eines VPN-Clients, vom Internet bis zu den Web-Apps des Knotens und zu den anderen Knoten des Clusters.
+Diese Seite ist für die Entwickler des Moduls. Um das VPN zu betreiben, lesen Sie das [Administratorhandbuch](admin-guide.md).
+
+Sie erklärt den Weg eines VPN-Clients, vom Internet bis zu den Web-Apps des Knotens und zu den anderen Knoten des Clusters.
 
 Eine Instanz ist ein Hub, das ist der Standard, oder ein Knoten eines Hubs, ein Spoke. Ein Hub ohne Knoten stellt die Apps seines eigenen Knotens bereit. Zu den anderen Knoten siehe [Ein Hub und seine Knoten](#ein-hub-und-seine-knoten).
 
@@ -98,7 +100,9 @@ Die Enddaten stehen in `/run/ovpn/expiry.json`. Eine fehlende Datei bedeutet kei
 
 ### Der Schlüsselaustausch
 
-Der Benutzertunnel nimmt den besten Schlüsselaustausch, den beide Seiten kennen. Mit einem aktuellen Client ist das `X25519MLKEM768`. Ein älterer Client verwendet `X25519` oder TLS 1.2. Ist **Post-Quantum-Schlüsselaustausch verlangen** eingeschaltet, erhält der Benutzerserver `tls-groups X25519MLKEM768`. Ein Client ohne diesen scheitert beim Handshake: `no suitable key share` bei X25519, `no shared cipher` bei TLS 1.2. Ist der Schalter aus, ist die Zeile nicht vorhanden, und die Datei ist dieselbe wie vor der Einführung der Option. Die Verbindung zwischen den Knoten hat diese Zeile immer, sie hängt also nicht vom Schalter ab.
+Der Benutzertunnel nimmt den besten Schlüsselaustausch, den beide Seiten kennen. Mit einem aktuellen Client ist das `X25519MLKEM768`. Ein älterer Client verwendet `X25519` oder TLS 1.2.
+
+Ist **Post-Quantum-Schlüsselaustausch verlangen** eingeschaltet, erhält der Benutzerserver die Zeile `tls-groups X25519MLKEM768`. Ein Client ohne diesen Schlüsselaustausch scheitert beim Handshake: `no suitable key share` bei X25519, `no shared cipher` bei TLS 1.2. Ist der Schalter aus, ist die Zeile nicht vorhanden. Die Verbindung zwischen den Knoten hat sie immer.
 
 ## Wohin die Pakete gehen können
 
@@ -129,9 +133,9 @@ flowchart LR
     pod -. "with full_tunnel" .-> internet
 ```
 
-Der Knoten leitet keine Pakete aus der tun-Zone weiter. Ein Client erreicht also die Dienste der Knoten, die dem Hub beigetreten sind, und sonst nichts, außer wenn `full_tunnel` eingeschaltet ist oder `lan_access` mit einem Netzwerk in `lan_networks` eingeschaltet ist. Die Standardroute des Clients bleibt in seinem eigenen Netzwerk: Sein Internetverkehr gelangt nicht ins VPN, außer wenn `full_tunnel` eingeschaltet ist.
+Standardmäßig erreicht ein Client die Dienste der Knoten, die dem Hub beigetreten sind, und sonst nichts. Seine Standardroute bleibt in seinem eigenen Netzwerk, so dass sein Internetverkehr nicht ins VPN gelangt. `full_tunnel` öffnet das Internet, und `lan_access` mit einem Netzwerk in `lan_networks` öffnet das LAN.
 
-Die Zone des Knotens leitet nie weiter, und ein rootless Modul kann keine firewalld-Policy hinzufügen. Daher werden das Internet und das LAN aus dem Hub-Pod heraus erreicht: Er maskiert die Benutzer ohne firewalld hinter der Adresse des Hub-Knotens. Für das Internet muss `full_tunnel` eingeschaltet sein, für das LAN `lan_access` mit einem Netzwerk in `lan_networks`.
+Die Zone des Knotens leitet nie weiter, und ein rootless Modul kann keine firewalld-Policy hinzufügen. Daher werden das Internet und das LAN aus dem Hub-Pod heraus erreicht: Er maskiert die Benutzer ohne firewalld hinter der Adresse des Hub-Knotens.
 
 Der Ausgang weist die Adressen des Hub-Knotens ab, die bei jedem Start, jedem Speichern und jedem Ereignis gelesen werden: Eine später hinzugefügte Adresse wird erst ab dann abgewiesen, und ein Speichern der Einstellungen wendet dies sofort an. Das Gateway und die Nachbarn des Knotens werden nur abgewiesen, wenn sie in einem privaten Netzwerk liegen.
 
@@ -139,9 +143,9 @@ SSH eines Knotens wird aus dem VPN standardmäßig abgelehnt. Ein freigegebener 
 
 ### Ein Samba-DC auf einer Adresse des Hub-Knotens
 
-Der Hub-Pod läuft mit pasta. pasta kopiert jede Adresse der Hauptnetzwerkkarte des Knotens in den Pod. Ein DC auf einer dieser Adressen, der Hauptadresse oder einer zweiten, ist dann für den Pod lokal: Der Pod nimmt dessen Verkehr als seinen eigenen an und reicht ihn nie an den Knoten weiter. Ein DC auf einer anderen Karte oder auf einem anderen Knoten ist nicht im Pod und nimmt wie bisher seine Verbindungsroute. Seine Adresse öffnet dann, was die Zone des Knotens öffnet: die Samba-Ports, 80 und 443 mit cluster-admin, 53 und SSH mit "SSH für das VPN öffnen". 9090 und 9100 bleiben geschlossen.
+Der Hub-Pod läuft mit pasta, das jede Adresse der Hauptnetzwerkkarte des Knotens in den Pod kopiert. Ein DC auf einer dieser Adressen, der Hauptadresse oder einer zweiten, ist dann für den Pod lokal: Der Pod nimmt dessen Verkehr als seinen eigenen an und reicht ihn nie an den Knoten weiter. Ein DC auf einer anderen Karte oder auf einem anderen Knoten ist nicht im Pod und nimmt seine Verbindungsroute. Seine Adresse öffnet, was die Zone des Knotens öffnet: die Samba-Ports, 80 und 443 mit cluster-admin, 53 und SSH mit "SSH für das VPN öffnen". 9090 und 9100 bleiben geschlossen.
 
-`ovpn-firewall` findet diese DCs: die Adressen aus `S2S_ROUTES`, die `ip -4 addr` im Pod anzeigt. Für jede fügt es ip-Regeln hinzu, so dass der Benutzer über die Verbindung zum DC gelangt:
+`ovpn-firewall` findet die lokalen DCs: die Adressen aus `S2S_ROUTES`, die `ip -4 addr` im Pod anzeigt. Für jede fügt es ip-Regeln hinzu, so dass der Benutzer über die Verbindung zum DC gelangt:
 
 | Pref | Regel | Aufgabe |
 | --- | --- | --- |
@@ -152,11 +156,15 @@ Der Hub-Pod läuft mit pasta. pasta kopiert jede Adresse der Hauptnetzwerkkarte 
 
 Ohne einen solchen DC behält der Pod die Standardregeln 0, 32766 und 32767.
 
-Die Forward-Chain filtert diesen DC vor der Regel, die die Verbindung akzeptiert. In Richtung Verbindung akzeptiert sie die Samba-Ports und Ping. Den Rest weist sie ab: SSH, cluster-admin auf 80 und 443, 9090, 9100. Die Liste stammt aus `FW_DC_TCP_PORTS` und `FW_DC_UDP_PORTS` in `firewall.env`, den Samba-Ports des Moduls. Der DC sieht die VPN-Adresse des Benutzers. Die DC-Regeln stehen vor der Chain `exit`, so dass `node_addrs` den DC nie erfasst, und das Masquerading lässt die Verbindung aus.
+Die Forward-Chain filtert diesen DC vor der Regel, die die Verbindung akzeptiert. In Richtung Verbindung akzeptiert sie die Samba-Ports des Moduls, `FW_DC_TCP_PORTS` und `FW_DC_UDP_PORTS` in `firewall.env`, und Ping. Den Rest weist sie ab: SSH, cluster-admin auf 80 und 443, 9090, 9100. Der DC sieht die VPN-Adresse des Benutzers, weil das Masquerading die Verbindung auslässt. Die DC-Regeln stehen vor der Chain `exit`, so dass `node_addrs` den DC nie erfasst.
 
-Jeder Schritt lässt den DC geschlossen, nie offen. Die Regeln werden in dieser Reihenfolge geöffnet: Filter, 52, 100, 0 entfernen, 51, 50. Geschlossen werden sie in der Reihenfolge 50, 51, 52, dann kommt pref 0 zurück, bevor 100 entfernt wird. Eine bereits richtige Regel wird nie entfernt: Die offenen Verbindungen bleiben bestehen. Wenn die Basisregeln fehlschlagen, ändert sich keine ip-Regel. Wenn ein `ip`-Befehl fehlschlägt, protokolliert das Skript eine Zeile und endet mit 0: Das VPN startet ohne diesen DC. Der Benutzerserver und der Verbindungsserver führen das Skript beim Start des Pods gleichzeitig aus: Eine Sperre in `/etc/openvpn/run` lässt sie aufeinander warten.
+Ein Fehlschlag lässt den DC geschlossen, nie offen:
 
-Die Regeln folgen dem DC bei jedem Start, Speichern und Ereignis. Ein neues `tunrw` übernimmt sie erneut. Solange der Verbindungsserver ausgefallen ist, ist der DC nicht erreichbar.
+- Die Regeln werden in dieser Reihenfolge geöffnet: Filter, 52, 100, 0 entfernen, 51, 50. Geschlossen werden sie in der Reihenfolge 50, 51, 52, dann kommt pref 0 zurück, bevor 100 entfernt wird.
+- Wenn die Basisregeln fehlschlagen, ändert sich keine ip-Regel. Wenn ein `ip`-Befehl fehlschlägt, protokolliert das Skript eine Zeile und endet mit 0: Das VPN startet ohne diesen DC.
+- Solange der Verbindungsserver ausgefallen ist, ist der DC nicht erreichbar.
+
+Die Regeln folgen dem DC bei jedem Start, Speichern und Ereignis, und ein neues `tunrw` übernimmt sie erneut. Eine bereits richtige Regel wird nie entfernt, so dass die offenen Verbindungen bestehen bleiben. Der Benutzerserver und der Verbindungsserver führen das Skript beim Start des Pods gleichzeitig aus: Eine Sperre in `/etc/openvpn/run` lässt sie aufeinander warten.
 
 ### Der gesamte Verkehr über den Hub
 
@@ -168,7 +176,7 @@ ifconfig-ipv6 fdc8:5e1b:7d30::2/64 fdc8:5e1b:7d30::1
 block-ipv6
 ```
 
-Der Hub routet nur IPv4. Diese Zeilen leiten auch den IPv6-Verkehr des Clients in den Tunnel, wo der Client ihn verwirft. Ohne sie würde IPv6 das Gerät außerhalb des VPN verlassen. Die IPv6-Adresse ist eine private Adresse, für jeden Client dieselbe: Nichts wird je dorthin geroutet, sie hält nur die Routen. Der Server hat keinen IPv6-Pool. Ein Name mit sowohl einer IPv4- als auch einer IPv6-Adresse wird über IPv4 geöffnet: Die IPv6-Route geht durch den Tunnel, die Quelle wäre also die private Tunneladresse, und der Resolver des Systems stellt IPv4 an die erste Stelle.
+Der Hub routet nur IPv4. Diese Zeilen leiten auch den IPv6-Verkehr des Clients in den Tunnel, wo der Client ihn verwirft, so dass er das Gerät nicht außerhalb des VPN verlässt. Die IPv6-Adresse ist eine private Adresse, für jeden Client dieselbe: Sie hält nur die Routen, nichts wird je dorthin geroutet, und der Server hat keinen IPv6-Pool. Ein Name mit sowohl einer IPv4- als auch einer IPv6-Adresse wird über IPv4 geöffnet: Die Quelle der IPv6-Route wäre die private Tunneladresse, so dass der Resolver des Systems IPv4 an die erste Stelle stellt.
 
 Was mit einem IPv6-Paket geschieht:
 
@@ -177,33 +185,26 @@ Was mit einem IPv6-Paket geschieht:
 - Ein Client mit ausgeschaltetem IPv6 unter Linux verweigert die Sitzung: `Linux can't add IPv6 to interface tun0`. Der Hub kann das nicht erkennen. Der Benutzer fügt `--pull-filter ignore ifconfig-ipv6` hinzu und entfernt es wieder, wenn IPv6 eingeschaltet wird: Ohne die Tunneladresse setzt der Client keine IPv6-Route, und IPv6 verlässt das Gerät außerhalb des Tunnels.
 - NetworkManager: Das Paket wird ebenfalls verworfen, und er verbindet sich bei ausgeschaltetem IPv6. In einem Container getestet, nicht auf einem echten Desktop.
 
-Ein Windows-Client erhält außerdem `block-outside-dns`, so dass Windows seine anderen Resolver nicht fragen kann. Der Hook liest die Plattform, die der Client sendet, `IV_PLAT`. Nur `win` erhält die Option: Andere Systeme protokollieren einen Optionsfehler. Ein Client, der keine Plattform sendet, erhält sie nicht, und der Hook protokolliert eine Zeile mit dem Kontonamen. Bei diesem Client können DNS-Anfragen am VPN vorbeigehen.
+Ein Windows-Client erhält außerdem `block-outside-dns`, so dass Windows seine anderen Resolver nicht fragen kann. Der Hook liest die Plattform, die der Client sendet, `IV_PLAT`. Nur `win` erhält die Option: Andere Systeme protokollieren einen Optionsfehler. Ein Client, der keine Plattform sendet, erhält sie nicht, und bei ihm können DNS-Anfragen am VPN vorbeigehen. Der Hook protokolliert eine Zeile mit dem Kontonamen.
 
-Ist `full_tunnel` ausgeschaltet, sind die übertragenen Zeilen dieselben wie vor der Einführung dieser Option.
-
-`get-configuration` gibt `exit_state` zurück:
-
-- `off`: `full_tunnel` ist ausgeschaltet, oder die Instanz ist ein Knoten eines Hubs.
-- `open`: Die Ausgangsregeln sind geladen.
-- `closed`: Der Hub konnte die Ausgangsregeln nicht laden. Die Benutzer erreichen die Knoten, aber nicht das Internet.
-- `unknown`: Der Server ist gestoppt, oder seine Regeln sind noch nicht geladen.
-
-Gelesen wird dies mit `ovpn-firewall status` im Benutzerserver, das keine Regel ändert. Es gibt eine JSON-Zeile aus, zum Beispiel `{"exit": "open", "lan": "closed"}`. `exit` ist `open`, wenn die Regel mit dem Zähler `exit_accepted` geladen ist, `lan`, wenn die Regel mit `lan_accepted` geladen ist. Beide sind `unknown`, wenn die Regeln nicht gelesen werden können.
+`get-configuration` gibt `exit_state` zurück, zu seinen Werten siehe das [Administratorhandbuch](admin-guide.md#der-gesamte-verkehr-über-den-hub). Es liest `ovpn-firewall status` im Benutzerserver, das keine Regel ändert. Dieses gibt eine JSON-Zeile aus, zum Beispiel `{"exit": "open", "lan": "closed"}`. `exit` ist `open`, wenn die Regel mit dem Zähler `exit_accepted` geladen ist, `lan`, wenn die Regel mit `lan_accepted` geladen ist. Beide sind `unknown`, wenn die Regeln nicht gelesen werden können.
 
 ### Netzwerke hinter dem Hub
 
-Die Forward-Chain des Hub-Pods akzeptiert wie bisher zuerst den Verkehr der Verbindung. Ein DC auf einer Adresse des Hub-Knotens wird unmittelbar davor gefiltert, siehe [Ein Samba-DC auf einer Adresse des Hub-Knotens](#ein-samba-dc-auf-einer-adresse-des-hub-knotens). Dann springt sie in die Chain `exit`, in dieser Reihenfolge:
+Das [Administratorhandbuch](admin-guide.md#netzwerke-hinter-dem-hub) erklärt die Einstellungen. Dieser Teil erklärt die Regeln.
 
-1. Antworten an die Benutzer: Verwerfen von `node_addrs` und aus dem Cluster-VPN, Akzeptieren von einem aufgeführten Netzwerk an eine Adresse aus `lan_users`, und bei eingeschaltetem `full_tunnel` von jeder Adresse außerhalb der privaten und speziellen Bereiche an eine Adresse aus `internet_users`. Ein Gerät eines entfernten Netzwerks, das weiter sendet, wird beim Neuladen verworfen, sein conntrack-Eintrag hält es nicht offen
-2. Adressen in `node_addrs`: abweisen
-3. das Cluster-VPN: abweisen
-4. von einer Adresse aus `lan_users` im VPN-Netzwerk zu einem Netzwerk aus `lan_networks`, nicht in Richtung der Tunnel: akzeptieren, Zähler `lan_accepted`. Nur mit einer Liste und eingeschaltetem Zugang
-5. private und spezielle Bereiche: abweisen
-6. der Rest, das Internet, von einer Adresse aus `internet_users` im VPN-Netzwerk: akzeptieren, Zähler `exit_accepted`. Nur bei eingeschaltetem `full_tunnel`
+Die Forward-Chain des Hub-Pods filtert [einen DC auf einer Adresse des Hub-Knotens](#ein-samba-dc-auf-einer-adresse-des-hub-knotens) und akzeptiert dann den Verkehr der Verbindung. Dann springt sie in die Chain `exit`, in dieser Reihenfolge:
 
-Die Policy verwirft, was übrig bleibt. Ist also nur das LAN geöffnet, wird das Internet verworfen. Die Chains `exit` und `exit_nat` werden geladen, wenn `full_tunnel` eingeschaltet oder die Liste nicht leer ist, in einer Transaktion. Schlägt sie fehl, wird `exit` geleert: Das LAN und das Internet werden geschlossen, die Knoten bleiben über die Verbindung offen. Schlagen die Basisregeln fehl, wird `exit` ebenfalls geleert. Die Knoten behalten dann die zuvor geladenen Forward-Regeln, und `configure-module` schlägt mit einem Fehler im Protokoll fehl. Ereignisse und `add-spoke` protokollieren ihn nur. Ein Neuladen kann auch fehlschlagen, bevor sich irgendeine Regel ändert: `podman exec` schlägt fehl, `s2s.env` fehlt, oder das Leeren schlägt fehl. Die alten Regeln können dann noch geladen sein, so dass ein entferntes Netzwerk noch offen sein kann. Der Fehler sagt das, mit dem geladenen Zustand, wenn der Hub ihn lesen kann. `lan_state` und `exit_state` lesen die geladenen Regeln: Bei ausgeschaltetem Zugang oder leerer Liste, oder bei ausgeschaltetem `full_tunnel`, sind sie `open`, solange die alten Regeln das LAN oder das Internet noch annehmen. Speichern Sie erneut.
+1. Antworten an die Benutzer. Verwerfen, was von `node_addrs` oder aus dem Cluster-VPN kommt. Akzeptieren von einem aufgeführten Netzwerk an eine Adresse aus `lan_users`. Bei eingeschaltetem `full_tunnel` Akzeptieren von jeder Adresse außerhalb der privaten und speziellen Bereiche an eine Adresse aus `internet_users`. Ein Gerät eines entfernten Netzwerks, das weiter sendet, wird also beim Neuladen verworfen: Sein conntrack-Eintrag hält es nicht offen.
+2. Adressen in `node_addrs`: abweisen.
+3. Das Cluster-VPN: abweisen.
+4. Von einer Adresse aus `lan_users` im VPN-Netzwerk zu einem Netzwerk aus `lan_networks`, nicht in Richtung der Tunnel: akzeptieren, Zähler `lan_accepted`. Nur mit einer Liste und eingeschaltetem Zugang.
+5. Private und spezielle Bereiche: abweisen.
+6. Der Rest, das Internet, von einer Adresse aus `internet_users` im VPN-Netzwerk: akzeptieren, Zähler `exit_accepted`. Nur bei eingeschaltetem `full_tunnel`.
 
-`node_addrs` enthält die Adressen des Hub-Knotens sowie die Adressen jedes Knotens des Hubs und jedes freigegebenen Samba-DC, die innerhalb eines aufgeführten Netzwerks liegen. Eine öffentliche Adresse eines Knotens bleibt wie bisher über den Internetausgang erreichbar.
+Die Policy verwirft, was übrig bleibt. Ist also nur das LAN geöffnet, wird das Internet verworfen.
+
+`node_addrs` enthält die Adressen des Hub-Knotens sowie die Adressen jedes Knotens des Hubs und jedes freigegebenen Samba-DC, die innerhalb eines aufgeführten Netzwerks liegen. Eine öffentliche Adresse eines Knotens bleibt über den Internetausgang erreichbar.
 
 Die Wege im Pod:
 
@@ -216,55 +217,82 @@ Die Wege im Pod:
 | Ein DC des Hub-Knotens, Verbindung unterbrochen | pref 52 | nicht erreichbar |
 | SSH oder 9100 eines Knotens, über seine LAN-Adresse | die LAN-Route | abgewiesen, er steht in `node_addrs` |
 
-Der Hook `client-connect` überträgt an ein Konto mit dem LAN-Recht eine Route je aufgeführtem Netzwerk, bei ein- oder ausgeschaltetem `full_tunnel`. Er lässt ein Netzwerk aus, das `trusted_ip` enthält, die Adresse, von der aus sich der Benutzer verbindet. Ist `trusted_ip` privat und hat die Sitzung keinen vollständigen Tunnel, lässt er auch ein Netzwerk aus, das eine Adresse aus `hub_addresses` in `push.json` enthält: die Hauptadresse des Knotens und den Host, wenn er eine Adresse ist. Sonst würde die Route zum Server in den Tunnel führen und das VPN beendet werden. Bei eingeschaltetem `full_tunnel` behält der Client eine Host-Route zu seinem Server. Der Hook protokolliert jede ausgelassene Route mit dem Kontonamen.
+#### Wenn die Regeln nicht geladen werden können
 
-Bei ausgeschaltetem `lan_access` bleibt die Liste gespeichert, aber `push.json` und `firewall.env` sind Byte für Byte die einer leeren Liste: keine Route, keine Regel, und kein Knoten kann das LAN geschlossen halten. Das Modul liest die Liste über eine einzige Funktion, die bei ausgeschaltetem Zugang eine leere Liste liefert. Die Container und ihre Skripte kennen die Einstellung nicht.
+Die Chains `exit` und `exit_nat` werden in einer Transaktion geladen, wenn `full_tunnel` eingeschaltet oder die Liste nicht leer ist.
 
-Der Hook lässt auch die /32 eines DC aus, wenn diese Adresse in `hub_addresses` steht und `trusted_ip` privat ist: Der Benutzer ist im Büro, und der DC ist zugleich der Server. Er tut das auch bei eingeschaltetem `full_tunnel`: Die übertragene /32 ist gleich der Host-Route des Clients zu seinem Server und hat Vorrang. Der Benutzer erreicht den DC dann über das LAN. Samba akzeptiert nur eine private Adresse, so dass ein Benutzer im Internet sie nie als Serveradresse verwendet.
+- Schlägt sie fehl, wird `exit` geleert: Das LAN und das Internet werden geschlossen, die Knoten bleiben über die Verbindung offen.
+- Schlagen die Basisregeln fehl, wird `exit` ebenfalls geleert, und die Knoten behalten die zuvor geladenen Forward-Regeln. `configure-module` schlägt mit einem Fehler im Protokoll fehl. Ereignisse und `add-spoke` protokollieren ihn nur.
+- Ein Neuladen kann auch fehlschlagen, bevor sich irgendeine Regel ändert: `podman exec` schlägt fehl, `s2s.env` fehlt, oder das Leeren schlägt fehl. Die alten Regeln können dann noch geladen sein, so dass ein entferntes Netzwerk noch offen sein kann. Der Fehler sagt das, mit dem geladenen Zustand, wenn der Hub ihn lesen kann. `lan_state` und `exit_state` zeigen es ebenfalls, siehe [Zustand des LAN](admin-guide.md#zustand-des-lan).
 
-Die Liste steht nicht in `server.env`: Eine Änderung schreibt `push.json` und `firewall.env` neu und lädt dann die Regeln neu, ohne Neustart. Ein entferntes Netzwerk ist geschlossen, bevor die Aktion endet. Eine neue Route kommt bei der nächsten Verbindung. Die Routen werden auch übertragen, während das LAN geschlossen ist: Eine Änderung der übertragenen Optionen lässt NetworkManager bei der nächsten erneuten Verbindung seine Routen verlieren.
+#### An die Benutzer übertragene Routen
 
-`get-configuration` gibt `lan_state` zurück, `off`, `open`, `closed` oder `unknown`, sowie `lan_blocked_by`. Bei ausgeschaltetem Zugang ist `lan_state` `off`, oder `open`, solange die alten Regeln nach einem fehlgeschlagenen Speichern noch geladen sind, und `lan_blocked_by` ist leer. `exit_state` gilt weiterhin nur für das Internet: Es ist `off`, wenn nur das LAN eingeschaltet ist.
+Der Hook `client-connect` überträgt an ein Konto mit dem LAN-Recht eine Route je aufgeführtem Netzwerk, bei ein- oder ausgeschaltetem `full_tunnel`. Er lässt eine Route aus, die das VPN unterbrechen oder den Benutzer von seinem eigenen LAN trennen würde, und protokolliert sie mit dem Kontonamen:
+
+- Ein Netzwerk, das `trusted_ip` enthält, die Adresse, von der aus sich der Benutzer verbindet.
+- Ist `trusted_ip` privat und hat die Sitzung keinen vollständigen Tunnel, ein Netzwerk, das eine Adresse aus `hub_addresses` in `push.json` enthält: die Hauptadresse des Knotens und den Host, wenn er eine Adresse ist. Sonst würde die Route zum Server in den Tunnel führen und das VPN beendet werden. Bei einem vollständigen Tunnel behält der Client eine Host-Route zu seinem Server.
+- Die /32 eines DC in `hub_addresses`, wenn `trusted_ip` privat ist: Der Benutzer ist im Büro, und der DC ist zugleich der Server. Das gilt auch bei einem vollständigen Tunnel: Die übertragene /32 ist gleich der Host-Route des Clients zu seinem Server und hat Vorrang. Der Benutzer erreicht den DC dann über das LAN. Samba akzeptiert nur eine private Adresse, so dass ein Benutzer im Internet sie nie als Serveradresse verwendet.
+
+Der Hook liest den vollständigen Tunnel der Sitzung, nicht den des Hubs: Ein Konto ohne das Internetrecht hat keine Host-Route zu seinem Server.
+
+Die Routen werden auch übertragen, während das LAN geschlossen ist: Eine Änderung der übertragenen Optionen lässt NetworkManager bei der nächsten erneuten Verbindung seine Routen verlieren.
+
+#### Änderungen der Liste
+
+Die Liste steht nicht in `server.env`: Eine Änderung schreibt `push.json` und `firewall.env` neu und lädt dann die Regeln neu, ohne Neustart. Ein entferntes Netzwerk ist geschlossen, bevor die Aktion endet. Eine neue Route kommt bei der nächsten Verbindung.
+
+Bei ausgeschaltetem `lan_access` bleibt die Liste gespeichert, aber das Modul liest sie über eine einzige Funktion, die dann eine leere Liste liefert. `push.json` und `firewall.env` sind Byte für Byte die einer leeren Liste: keine Route, keine Regel, und kein Knoten kann das LAN geschlossen halten. Die Container und ihre Skripte kennen die Einstellung nicht.
 
 #### Adressen der Knoten
 
-Jede Instanz veröffentlicht `OVPN_NODE_ADDRS` in ihrer Umgebung: alle IPv4-Adressen ihrer Maschine. Auch ein Hub tut das: Er kann ein Knoten eines anderen Hubs gewesen sein, der ihn bis zum `remove-spoke` in seiner Liste führt. Können sie nicht gelesen werden, bleibt der letzte Wert erhalten. Der Core kopiert die Umgebung erst nach Ende einer Aktion nach Redis, daher schreibt die Instanz den Schlüssel auch sofort in das Redis des Leaders und veröffentlicht dann `spoke-changed`. Sie tut nichts, wenn sich der Wert nicht geändert hat und der letzte Versuch hinausging. Die Verbindung zum Leader wird nach 2 Sekunden ohne neuen Versuch aufgegeben: Eine Unit startet auch dann, wenn der Leader ausgeschaltet ist. Ein fehlgeschlagener Versuch hinterlässt `node-addrs-pending` im Zustandsverzeichnis, und der nächste Start, das nächste Speichern oder Ereignis sendet den Wert erneut. Eine Instanz veröffentlicht beim Start ihrer Units, bei jedem Speichern, bei `request-spoke-certificate`, nach einer Wiederherstellung, einem Klonen oder Verschieben, beim Update und wenn ein Hub `hub-changed` veröffentlicht. Ein Speichern des Hubs aktualisiert also alle seine Knoten.
+Jede Instanz veröffentlicht `OVPN_NODE_ADDRS` in ihrer Umgebung: alle IPv4-Adressen ihrer Maschine. Auch ein Hub tut das: Er kann ein Knoten eines anderen Hubs gewesen sein, der ihn bis zum `remove-spoke` in seiner Liste führt. Können die Adressen nicht gelesen werden, bleibt der letzte Wert erhalten.
+
+Eine Instanz veröffentlicht beim Start ihrer Units, bei jedem Speichern, bei `request-spoke-certificate`, nach einer Wiederherstellung, einem Klonen oder Verschieben, beim Update und wenn ein Hub `hub-changed` veröffentlicht. Ein Speichern des Hubs aktualisiert also alle seine Knoten.
+
+Der Core kopiert die Umgebung erst nach Ende einer Aktion nach Redis, daher schreibt die Instanz den Schlüssel auch sofort in das Redis des Leaders und veröffentlicht dann `spoke-changed`. Sie tut nichts, wenn sich der Wert nicht geändert hat und der letzte Versuch hinausging. Die Verbindung zum Leader wird nach 2 Sekunden ohne neuen Versuch aufgegeben: Eine Unit startet auch dann, wenn der Leader ausgeschaltet ist. Ein fehlgeschlagener Versuch hinterlässt `node-addrs-pending` im Zustandsverzeichnis, und der nächste Start, das nächste Speichern oder Ereignis sendet den Wert erneut.
 
 Solange ein Knoten des Hubs nichts veröffentlicht hat, hält der Hub das gesamte LAN geschlossen und nennt ihn in `lan_blocked_by`. Der Internetausgang und die Knoten bleiben offen. Ein Knoten, dessen Instanz den Cluster verlassen hat, zählt nicht. Während eines Verschiebens teilen sich Original und Kopie die uuid: Der Hub weist die Adressen beider ab. Eine Adresse, die einem Knoten später hinzugefügt wird, ist bis zu seiner nächsten Aktualisierung offen.
 
 ### Rechte jedes Kontos
 
-Jedes Konto hat ein Internetrecht und ein LAN-Recht. Das Modul schreibt sie in `/run/ovpn/rights.json`, bei jedem Start und bei jeder Änderung eines Kontos: `{"alice": {"allow_internet": true, "allow_lan": false}}`. Jedes Konto ist aufgeführt, mit beiden Schlüsseln. `accounts.json` speichert nur `false`: Ein erteiltes Recht hat keinen Schlüssel, so dass ein Konto, das vor den Rechten angelegt wurde, beide hat.
+Jedes Konto hat ein Internetrecht und ein LAN-Recht. Das Modul schreibt sie in `/run/ovpn/rights.json`, bei jedem Start und bei jeder Änderung eines Kontos: `{"alice": {"allow_internet": true, "allow_lan": false}}`. Jedes Konto ist aufgeführt, mit beiden Schlüsseln. `accounts.json` speichert nur `false`: Ein Konto ohne Schlüssel hat beide Rechte.
 
-Die Tabelle `inet roadwarrior` enthält zwei Sets von VPN-Adressen, `internet_users` und `lan_users`. Die obigen Ausgangsregeln akzeptieren eine Adresse nur, wenn sie im Set des Rechts steht, und die Antwortregeln akzeptieren ein Paket nur in Richtung einer Adresse des Sets. Die übertragenen Optionen sind Komfort, die Sets sind der Schutz: Ein Konto ohne das Internetrecht bringt mit `redirect-gateway` im Profil nichts nach draußen, und eines ohne das LAN-Recht erhält mit von Hand hinzugefügter Route keine Antwort aus dem LAN. Die Sets folgen nur den Rechten, nicht den Einstellungen des Hubs: Ein später geöffnetes LAN funktioniert für die offenen Sitzungen. Die Verbindungsregeln und die DC-Regeln stehen vor dem Ausgang und lesen die Sets nicht.
+Die Tabelle `inet roadwarrior` enthält zwei Sets von VPN-Adressen, `internet_users` und `lan_users`. Die [Ausgangsregeln](#netzwerke-hinter-dem-hub) akzeptieren einen Benutzer, und die Antworten an diesen Benutzer, nur, wenn die Adresse im Set des Rechts steht. Die übertragenen Optionen sind Komfort, die Sets sind der Schutz: Ein Konto ohne das Internetrecht bringt mit `redirect-gateway` im Profil nichts nach draußen, und eines ohne das LAN-Recht erhält mit von Hand hinzugefügter Route keine Antwort aus dem LAN.
+
+Die Sets folgen nur den Rechten, nicht den Einstellungen des Hubs: Ein später geöffnetes LAN funktioniert für die offenen Sitzungen. Die Verbindungsregeln und die DC-Regeln stehen vor dem Ausgang und lesen die Sets nicht.
 
 Die Hooks:
 
-- `client-connect`, `ovpn-connect`, läuft vor den übertragenen Optionen. In einer nft-Transaktion nimmt er die VPN-Adresse aus beiden Sets und fügt sie dann den Sets der Rechte hinzu. So behält eine Adresse nie ein Recht ihres letzten Benutzers. Nur ein eindeutiges `true` in `rights.json` erteilt ein Recht: Eine fehlende oder beschädigte Datei, ein nicht darin enthaltenes Konto oder ein anderer Wert erteilt keines und protokolliert eine Zeile. Schlägt nft fehl, erhält die Sitzung auch in den übertragenen Optionen kein Recht. Der Hook liest dann die Sets: Steht die Adresse noch in einem, oder können die Sets nicht gelesen werden, weist er die Anmeldung mit `error` ab. Sonst erreicht die Sitzung nur die Knoten.
+- `client-connect`, `ovpn-connect`, läuft vor den übertragenen Optionen. In einer nft-Transaktion nimmt er die VPN-Adresse aus beiden Sets und fügt sie dann den Sets der Rechte hinzu, so dass eine Adresse nie ein Recht ihres letzten Benutzers behält. Nur ein eindeutiges `true` in `rights.json` erteilt ein Recht: Eine fehlende oder beschädigte Datei, ein nicht darin enthaltenes Konto oder ein anderer Wert erteilt keines und protokolliert eine Zeile. Schlägt nft fehl, erhält die Sitzung auch in den übertragenen Optionen kein Recht. Der Hook liest dann die Sets: Steht die Adresse noch in einem, oder können die Sets nicht gelesen werden, weist er die Anmeldung mit `error` ab. Sonst erreicht die Sitzung nur die Knoten.
 - `client-disconnect`, `ovpn-disconnect`, nimmt die Adresse aus beiden Sets und zeichnet dann die Abmeldung auf. Er zeichnet sie auch auf, wenn nft fehlschlägt, und protokolliert den Fehler. Er läuft auch nach einer abgewiesenen Anmeldung.
 - OpenVPN führt die Hooks ohne `PATH` aus: Sie rufen `/usr/sbin/nft` auf.
 
-Die Büroprüfung der LAN-Routen liest den vollständigen Tunnel der Sitzung, nicht den des Hubs: Ein Konto ohne das Internetrecht hat keine Host-Route zu seinem Server.
+Bei einer zweiten Anmeldung desselben Kontos oder einem Soft-Restart des Clients führt OpenVPN den connect-Hook der neuen Sitzung erst aus, nachdem der disconnect-Hook der alten beendet ist. So entfernt die alte Sitzung nie die Adresse der neuen.
 
-`ovpn-firewall start` leert die Sets, in der Transaktion der Basisregeln. Nur der Benutzerserver führt es aus, beim Start, bevor sein Tunnel existiert: Keine Sitzung ist offen, und ein Absturz des Servers hinterlässt Adressen, die kein disconnect-Hook entfernt hat. Ein einfaches `ovpn-firewall`, ausgeführt vom Verbindungsserver, bei einem Speichern oder einem Ereignis, behält die Sets. Ein Neustart des Verbindungsservers, ein Speichern und eine Änderung der LAN-Liste behalten also die Rechte der offenen Sitzungen.
+`ovpn-firewall start` leert die Sets, in der Transaktion der Basisregeln. Nur der Benutzerserver führt es aus, beim Start, bevor sein Tunnel existiert: Keine Sitzung ist offen, und ein Absturz des Servers hinterlässt Adressen, die kein disconnect-Hook entfernt hat. Ein einfaches `ovpn-firewall`, ausgeführt vom Verbindungsserver, bei einem Speichern oder einem Ereignis, behält die Sets und damit die Rechte der offenen Sitzungen.
 
-Bei einer zweiten Anmeldung desselben Kontos oder einem Soft-Restart des Clients führt OpenVPN zuerst den disconnect-Hook der alten Sitzung aus, dann den connect-Hook der neuen, der erst nach Ende des ersten startet. So entfernt die alte Sitzung nie die Adresse der neuen.
+`set-account-rights` schreibt die Dateien und führt dann `ovpn-mgmt enforce NAME` im Benutzerserver aus, das für jede offene Sitzung des Kontos die Sets mit `rights.json` vergleicht:
 
-`set-account-rights` schreibt die Dateien und führt dann `ovpn-mgmt enforce NAME` im Benutzerserver aus. Für jede offene Sitzung des Kontos vergleicht es die Sets mit `rights.json`. Eine Adresse im Set eines Rechts, das das Konto verloren hat, verlässt zuerst dieses Set, dann wird jede Sitzung des Kontos geschlossen, wie bei `disable-account`. So schließt sich der Zugang sofort, selbst wenn der Client das Beenden ignoriert. `enforce` nimmt eine Adresse nur aus einem Set heraus, es fügt nie eine hinzu: Die Adresse kann bereits zu einem anderen Konto gehören. Können die Sets nicht gelesen werden, werden die Sitzungen geschlossen, wenn dem Konto ein Recht fehlt. Ein erteiltes Recht bewirkt bis zur nächsten Anmeldung nichts. Ein fehlgeschlagenes Entfernen oder Beenden lässt die Aktion fehlschlagen. Keine offene Sitzung ist kein Fehler, ebenso wenig ein Server, der auf seinem Management-Socket noch nicht antwortet: Dann ist keine Sitzung offen.
+- Eine Adresse im Set eines Rechts, das das Konto verloren hat, verlässt zuerst dieses Set, dann wird jede Sitzung des Kontos geschlossen, wie bei `disable-account`. So schließt sich der Zugang sofort, selbst wenn der Client das Beenden ignoriert.
+- `enforce` nimmt eine Adresse nur aus einem Set heraus, es fügt nie eine hinzu: Die Adresse kann bereits zu einem anderen Konto gehören. Ein erteiltes Recht bewirkt bis zur nächsten Anmeldung nichts.
+- Können die Sets nicht gelesen werden, werden die Sitzungen geschlossen, wenn dem Konto ein Recht fehlt.
+- Ein fehlgeschlagenes Entfernen oder Beenden lässt die Aktion fehlschlagen. Keine offene Sitzung ist kein Fehler, ebenso wenig ein Server, der auf seinem Management-Socket noch nicht antwortet: Dann ist keine Sitzung offen.
 
-Nach einem fehlgeschlagenen Beenden ist die Adresse bereits aus den Sets entfernt, so dass ein einfaches `enforce` nichts zu tun fände. `set-account-rights` hält das Konto in `rights-kill-pending.json` im Zustandsverzeichnis fest, und der nächste Aufruf führt `ovpn-mgmt enforce NAME --retry` aus: Es schließt die Sitzungen, wenn dem Konto noch immer ein Recht fehlt. Ein Aufruf, der gelingt oder den Server gestoppt vorfindet, streicht das Konto aus der Liste. Ein Aufruf ohne ausstehendes Beenden schließt niemanden, wenn nichts zu viel in einem Set steht.
+Nach einem fehlgeschlagenen Beenden ist die Adresse bereits aus den Sets entfernt, so dass ein einfaches `enforce` nichts zu tun fände. `set-account-rights` hält das Konto in `rights-kill-pending.json` im Zustandsverzeichnis fest, und der nächste Aufruf führt `ovpn-mgmt enforce NAME --retry` aus: Es schließt die Sitzungen, wenn dem Konto noch immer ein Recht fehlt. Ein Aufruf, der gelingt oder den Server gestoppt vorfindet, streicht das Konto aus der Liste. Ohne ausstehendes Beenden schließt ein Aufruf niemanden, wenn kein Set eine Adresse enthält, die es nicht enthalten sollte.
 
 ### Erneute Verbindung nach einem Ausfall
 
-Ein Client behält sein tun-Gerät während einer erneuten Verbindung (`persist-tun`). Mit dem gesamten Verkehr im Tunnel würde eine neue DNS-Anfrage für den Host des Servers in den toten Tunnel gehen, und der Client käme nie zurück. Deshalb enthält das Profil bei eingeschaltetem `full_tunnel` auch `preresolve`: Der Client löst den Host auf, bevor er sich verbindet, und behält diese Adresse. Die Zeile steht im Einzelprofil und in beiden Profilen der Zip-Datei.
+Ein Client behält sein tun-Gerät während einer erneuten Verbindung (`persist-tun`). Mit dem gesamten Verkehr im Tunnel würde eine neue DNS-Anfrage für den Host des Servers in den toten Tunnel gehen, und der Client käme nie zurück. Deshalb enthält das Profil bei eingeschaltetem `full_tunnel` auch `preresolve`: Der Client löst den Host auf, bevor er sich verbindet, und behält diese Adresse. Die Zeile steht im Einzelprofil und in beiden Profilen der Zip-Datei. Ein Profil, das bei ausgeschaltetem `full_tunnel` erstellt wurde, hat die Zeile nicht: Es muss neu heruntergeladen werden.
 
-`preresolve` wird bei ausgeschaltetem `full_tunnel` weggelassen. Ein Client mit Split-Tunnel folgt dann einem Hub, der eine neue Adresse erhält. Mit `preresolve` muss ein Client von Hand neu gestartet werden, nachdem der Hub auf eine andere Adresse umgezogen ist.
+`preresolve` wird bei ausgeschaltetem `full_tunnel` weggelassen, so dass der Client einem Hub folgt, der eine neue Adresse erhält. Mit `preresolve` muss ein Client nach einem solchen Umzug von Hand neu gestartet werden.
 
-Ein Profil, das bei ausgeschaltetem `full_tunnel` erstellt wurde, hat kein `preresolve`: Es muss neu heruntergeladen werden. NetworkManager ignoriert `preresolve`. Mit einem Hostnamen im Profil kann er nach einem langen Ausfall hängen bleiben: Schalten Sie das VPN aus und wieder ein.
+NetworkManager ignoriert `preresolve`. Mit einem Hostnamen im Profil kann er nach einem langen Ausfall hängen bleiben: Schalten Sie das VPN aus und wieder ein.
 
 ### Stabile VPN-Adressen
 
-Der Benutzerserver speichert die VPN-Adresse jedes Kontos in `/etc/openvpn/ipp.txt`, alle 30 Sekunden und wenn er stoppt. Ein Konto erhält nach einem Neustart des Hubs dieselbe Adresse. NetworkManager verliert seine Tunnelrouten, wenn eine erneute Verbindung eine andere Adresse bringt, und sendet den Verkehr dann außerhalb des Tunnels. Die Speicherung der Adressen ist auch bei ausgeschaltetem `full_tunnel` aktiv. Die Datei kann einer NetworkManager-Sitzung nicht helfen, die offen ist, während sich `full_tunnel` ändert: Die übertragenen Optionen ändern sich, und sie verliert ihre Routen auf die gleiche Weise, bis der Benutzer das VPN aus- und wieder einschaltet.
+Der Benutzerserver speichert die VPN-Adresse jedes Kontos in `/etc/openvpn/ipp.txt`, alle 30 Sekunden und wenn er stoppt, bei ein- oder ausgeschaltetem `full_tunnel`. Ein Konto erhält nach einem Neustart des Hubs dieselbe Adresse. NetworkManager verliert seine Tunnelrouten, wenn eine erneute Verbindung eine andere Adresse bringt, und sendet den Verkehr dann außerhalb des Tunnels.
+
+Die Datei kann einer NetworkManager-Sitzung nicht helfen, die offen ist, während sich `full_tunnel` ändert: Die übertragenen Optionen ändern sich, und sie verliert ihre Routen auf die gleiche Weise, bis der Benutzer das VPN aus- und wieder einschaltet.
 
 OpenVPN behandelt die Datei als Vorschlag:
 
@@ -331,39 +359,20 @@ Wird eine HTTP-Route hinzugefügt oder entfernt, schreibt das Ereignis `hosts-ch
 
 ## Windows-Clients in der Domäne
 
-Ist `expose_samba` eingeschaltet, öffnet das VPN die Ports des Domänencontrollers, NTP eingeschlossen, und der Realm wird über den Tunnel aufgelöst.
-
-- Ein Computer, der bereits der Domäne beigetreten ist, öffnet die Sitzung mit seinen zwischengespeicherten Anmeldedaten, dann verbindet der Benutzer das VPN. Kerberos, die Freigaben und die Gruppenrichtlinien funktionieren von dort aus, die Richtlinien bei ihrer nächsten Aktualisierung.
-- Eine Netzwerkanmeldung vor der Sitzung, für einen neuen Benutzer oder ein abgelaufenes Passwort, erfordert, dass das VPN steht, bevor Windows nach dem Passwort fragt. Nur der Modus `certificate` erlaubt das, mit dem vom OpenVPN-Dienst gestarteten Profil: Die Passwort- und TOTP-Prüfungen gehen verloren.
-- Der Beitritt eines Computers zur Domäne über das VPN ist nicht getestet.
+Siehe [Windows-Computer in der Domäne](admin-guide.md#windows-computer-in-der-domäne) im Administratorhandbuch.
 
 ## Das VPN verwenden
 
-Das Profil enthält keine DNS-Einstellung: Der Server überträgt sie bei jeder Verbindung. Was der Client damit macht, hängt vom Client ab.
+Das Profil enthält keine DNS-Einstellung: Der Server überträgt sie bei jeder Verbindung. NetworkManager, OpenVPN Connect, OpenVPN GUI unter Windows und Tunnelblick wenden sie von selbst an. Der Befehl `openvpn` unter Linux benötigt ein Hilfsprogramm, siehe das [Benutzerhandbuch](user-guide.md#linux-mit-dem-befehl-openvpn).
 
-- NetworkManager, OpenVPN Connect, OpenVPN GUI unter Windows und Tunnelblick wenden sie von selbst an.
-- Der Befehl `openvpn` unter Linux ändert den Resolver nicht von selbst. Führen Sie ihn mit dem systemd-resolved-Hilfsprogramm Ihrer Distribution aus, zum Beispiel:
+Das Benutzerhandbuch erklärt auch, wie Sie [den Namen einer App prüfen](user-guide.md#die-verbindung-prüfen). Um weiterzugehen, vom verbundenen Client aus, wobei der Hub-Knoten auf `10.8.1.2` liegt:
 
-      openvpn --config alice@vpn.example.org.ovpn --script-security 2 \
-        --up /etc/openvpn/update-systemd-resolved --down /etc/openvpn/update-systemd-resolved --down-pre
-
-Prüfen Sie nach dem Verbinden vom Client aus, wobei `app.example.org` eine HTTP-Route des Hub-Knotens ist:
-
-1. Der Name liefert die Adresse des Spoke des Knotens.
-
-       resolvectl query app.example.org      # Linux with systemd-resolved
-       nslookup app.example.org              # Windows, macOS
-
-   Erwartet wird `10.8.1.2`. Eine öffentliche Adresse bedeutet, dass der Client den VPN-Resolver nicht verwendet.
-
-2. Die Pakete gehen durch den Tunnel.
+1. Die Pakete gehen durch den Tunnel.
 
        ip route get 10.8.1.2                 # Linux: dev tun0
        route print                           # Windows: 10.8.1.0 on the VPN adapter
 
-3. Traefik sieht die VPN-Adresse. Öffnen Sie die App: Ist "Anfragen erlauben von" auf das VPN-Netzwerk gesetzt, antwortet sie, ohne das VPN antwortet sie mit 403.
-
-Liefert der Name weiterhin die öffentliche Adresse, leeren Sie den DNS-Cache des Clients (`resolvectl flush-caches`, `ipconfig /flushdns`) und prüfen Sie, dass der Browser nicht sein eigenes DNS over HTTPS verwendet.
+2. Traefik sieht die VPN-Adresse. Eine App, bei der "Anfragen erlauben von" auf das VPN-Netzwerk gesetzt ist, öffnet sich mit dem VPN und antwortet ohne das VPN mit 403.
 
 ## Ein Hub und seine Knoten
 
@@ -394,7 +403,7 @@ flowchart TB
     s2s -- "cluster VPN" --> sp2 --> a2
 ```
 
-Der Core leitet nie zwischen zwei Zonen eines Knotens weiter. Daher betreibt der Hub seine zwei Tunnel in einem privaten Netzwerk-Namespace, der dem Modul gehört, und leitet dort mit seinen eigenen nft-Regeln weiter. Die Firewall des Knotens ist nicht beteiligt. Die Regeln lassen einen Benutzer eine Verbindung zu einem Knoten öffnen und sonst nichts, außer wenn `full_tunnel` eingeschaltet ist: Benutzer erreichen einander nie, und ein Knoten öffnet nie eine Verbindung zu einem Benutzer.
+Der Core leitet nie zwischen zwei Zonen eines Knotens weiter. Daher betreibt der Hub seine zwei Tunnel in einem privaten Netzwerk-Namespace, der dem Modul gehört, und leitet dort mit seinen eigenen nft-Regeln weiter. Die Firewall des Knotens ist nicht beteiligt. Die Regeln lassen einen Benutzer eine Verbindung zu einem Knoten öffnen und sonst nichts, außer wenn `full_tunnel` oder `lan_access` eingeschaltet ist: Benutzer erreichen einander nie, und ein Knoten öffnet nie eine Verbindung zu einem Benutzer.
 
 Der Hub führt kein NAT in Richtung der Knoten durch. Jeder Knoten sieht die echte VPN-Adresse des Clients, zum Beispiel `10.8.0.5`, und eine HTTP-Route jedes Knotens filtert, wenn "Anfragen erlauben von" auf das VPN-Netzwerk gesetzt ist. Das tun-Gerät des Spoke nimmt das Präfix beider Netzwerke an, hier `/23`, so dass die Antworten ohne zusätzliche Route in den Tunnel zurückgehen.
 
@@ -444,4 +453,4 @@ Ein Paket durchläuft drei OpenVPN-Prozesse, den Benutzerserver, den Verbindungs
 
 ## Klonen und Verschieben
 
-Ein Klonen oder Verschieben kopiert die PKI, die Konten, die Authenticator-Geheimnisse und den Verlauf. Die neue Instanz erzeugt ihr eigenes tun-Gerät und ihre eigene Zone auf dem Zielknoten, und ein Hub seinen öffentlichen Port. Die Profile behalten den alten Host. Sie funktionieren wieder, sobald der Hostname auf den neuen Knoten zeigt, oder nach einem erneuten Download, wenn der Host eine IP-Adresse war. Solange die ursprüngliche Instanz noch auf demselben Knoten läuft, kann die Kopie nicht denselben Port und dasselbe Netzwerk belegen, und sie bleibt gestoppt, bis das Original entfernt wird.
+Ein Klonen oder Verschieben kopiert die PKI, die Konten, die Authenticator-Geheimnisse und den Verlauf. Die neue Instanz erzeugt ihr eigenes tun-Gerät und ihre eigene Zone auf dem Zielknoten, und ein Hub seinen öffentlichen Port. Die Profile behalten den alten Host. Sie funktionieren wieder, sobald der Hostname auf den neuen Knoten zeigt. Ist der Host eine IP-Adresse, die nicht zum neuen Knoten führt, müssen die Konten entfernt und neu angelegt werden, weil der Host gesperrt ist, solange Konten vorhanden sind. Solange die ursprüngliche Instanz noch auf demselben Knoten läuft, kann die Kopie nicht denselben Port und dasselbe Netzwerk belegen, und sie bleibt gestoppt, bis das Original entfernt wird.

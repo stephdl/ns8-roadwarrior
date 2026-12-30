@@ -15,37 +15,28 @@ flowchart LR
     L -- "as usual, outside the VPN" --> I["Internet, your home network"]
 ```
 
-By default, the VPN carries only the traffic to the company servers. Your web browsing, your printer and the
-rest of your home network stay outside the tunnel, as without the VPN.
+By default, the VPN carries only the traffic to the company servers. Your web browsing, your printer
+and the rest of your home network stay outside the tunnel.
 
-Your administrator can also send all your traffic through the VPN. Your web browsing then leaves
-from the company server, and your DNS queries go to the company resolver. The `openvpn` command on
-Linux needs one more option for the DNS, see below. Sites that only have an IPv6 address do not
-open, and sites with both open over IPv4. Your printer and your home network stay outside the
-tunnel.
+Your administrator can change this:
 
-Your administrator can also keep your Internet traffic outside the VPN, even when the others send
-it through the VPN. Then do as when only the company traffic goes through the VPN: on Linux with
-NetworkManager, set the `never-default` option shown below, or you have no Internet while the VPN
-is on. If your administrator changes this for you, the VPN stops. Change the option, then connect
-again.
+- **All your traffic goes through the VPN.** Your web browsing leaves from the company server, and
+  your DNS queries go to the company resolver. Sites that only have an IPv6 address do not open, and
+  sites with both open over IPv4. Your printer and your home network stay outside the tunnel. This
+  was not tested on Windows, macOS, phones and tablets, nor with NetworkManager on a real desktop.
+  Tell your administrator if a site or a company app does not open.
+- **You keep your own Internet connection**, even when the others send all their traffic through the
+  VPN. You are then in the default case. If your administrator changes this for you, the VPN may
+  stop: connect again. If it did not stop, turn it off and on, the change works only then.
+- **You also reach some networks of the company**, like a printer or a NAS. If your home network
+  uses the same addresses as one of them, you reach only one of the two.
 
-When your administrator turns this on or off:
-
-- download your profile again;
-- on Linux with NetworkManager, change the `never-default` option as shown below, then turn the
-  VPN off and on. Else your traffic leaves outside the VPN.
-
-With all your traffic in the VPN, these were not tested: Windows, macOS, phones and tablets.
-NetworkManager was not tested on a real desktop. Tell your administrator if a site or a company app does not open.
-
-Your administrator can also open some networks of the company, like a printer or a NAS. If
-your home network uses the same addresses as one of them, you reach only one of the two. When
-your administrator changes these networks on Linux with NetworkManager, turn the VPN off and on.
-Else your traffic may later leave outside the VPN.
+When your administrator turns the first one on or off, download your profile again. On Linux with
+NetworkManager, every change needs an action from you: see
+[After a change](#after-a-change-by-your-administrator).
 
 The `.ovpn` file is your key. Keep it private, do not send it by email to anyone. If you lose the
-computer that holds it, tell your administrator: they will block it and give you a new one.
+computer that holds it, tell your administrator: they will block the file and give you a new one.
 
 ## Install the client and import the file
 
@@ -83,23 +74,27 @@ Import the file:
 nmcli connection import type openvpn file john@vpn.example.org.ovpn
 ```
 
-If only the company traffic goes through the VPN, tell NetworkManager to keep the rest outside.
-This is also true when your administrator keeps your own Internet traffic outside the VPN. Without
-this, it sends everything into the VPN and you lose the Internet:
+If the GNOME settings refuse the file, ask your administrator for the archive. Unzip it and import
+`john@vpn.example.org-separate-files.ovpn`: it is the same profile with the keys as separate files.
+
+Then tell NetworkManager where your Internet traffic goes, with the `never-default` option.
+
+If only the company traffic goes through the VPN, set it to `yes`. Without this, you lose the
+Internet:
 
 ```sh
 nmcli connection modify "john@vpn.example.org" ipv4.never-default yes ipv6.never-default yes
 ```
 
-In the graphical settings, the same option is **Use this connection only for resources on its
-network**, in the IPv4 and IPv6 tabs of the connection.
-
-If all your traffic goes through the VPN, do not set this option. If you set it before, remove it,
-or your traffic leaves outside the VPN. When your administrator turns it off again, set it again:
+If all your traffic goes through the VPN, set it to `no`. With `yes`, your traffic leaves outside
+the VPN:
 
 ```sh
 nmcli connection modify "john@vpn.example.org" ipv4.never-default no ipv6.never-default no
 ```
+
+After an import, `never-default` is `no`. In the graphical settings, the same option is **Use this
+connection only for resources on its network**, in the IPv4 and IPv6 tabs of the connection.
 
 Connect from the network menu of the desktop, or with:
 
@@ -107,13 +102,16 @@ Connect from the network menu of the desktop, or with:
 nmcli connection up "john@vpn.example.org" --ask
 ```
 
-After your administrator changes the setting, NetworkManager shows the VPN as connected, but the
-company apps do not open and your traffic leaves outside the VPN. After a long outage of the VPN
-server, it may also stay connected with nothing working. In both cases, turn the VPN off and on.
+#### After a change by your administrator
 
-If the GNOME settings refuse the file, ask your administrator for the archive. It holds the same
-profile with the keys as separate files: import `john@vpn.example.org-separate-files.ovpn`,
-after unzipping it.
+1. If all your traffic now goes through the VPN, or no longer does, set `never-default` as above.
+2. Turn the VPN off and on. Do it too when the company networks you reach change.
+
+Until then, NetworkManager may show the VPN as connected while the company apps do not open and your
+traffic leaves outside the VPN.
+
+After a long outage of the VPN server, it may also stay connected with nothing working. Turn the VPN
+off and on.
 
 ### Linux with the openvpn command
 
@@ -130,8 +128,8 @@ Stop the VPN with Ctrl+C.
 If all your traffic goes through the VPN, also add `--dhcp-option DOMAIN-ROUTE .` to the command.
 Without it, systemd-resolved may still ask your other resolvers.
 
-If IPv6 is turned off on your Linux system, the command stops with `Linux can't add IPv6 to
-interface tun0` when all your traffic goes through the VPN. Add this option to the command:
+If IPv6 is turned off on your Linux system, the command stops with
+`Linux can't add IPv6 to interface tun0` when all your traffic goes through the VPN. Add this option to the command:
 
 ```sh
 --pull-filter ignore ifconfig-ipv6
@@ -222,8 +220,8 @@ not use the VPN DNS. Then:
 | The client never connects, it retries | Check your Internet. Your network may block UDP: try another one, or tell your administrator |
 | Authentication failed | Check your user name and password. Your account may be disabled or expired: ask your administrator |
 | The code is refused | Check the time of your phone: it must be on time. Use a new code, each one works once |
-| Connected, but no Internet | On Linux, if only the company traffic goes through the VPN, or your Internet traffic stays outside it, set the option of NetworkManager above |
-| Connected, but the traffic leaves outside the VPN | On Linux, if all your traffic goes through the VPN, remove the option of NetworkManager above |
+| Connected, but no Internet | On Linux, if only the company traffic goes through the VPN, or your Internet traffic stays outside it, set `never-default` to `yes`, as above |
+| Connected, but the traffic leaves outside the VPN | On Linux, if all your traffic goes through the VPN, set `never-default` to `no`, as above |
 | After a change of the setting, the web works but the company apps do not open | Your traffic leaves outside the VPN. Turn the VPN off and on |
 | A company printer or NAS does not answer | Your home network may use the same addresses. Tell your administrator |
 | After an outage, nothing works | Turn the VPN off and on. With all the traffic in the VPN, download your profile again |
