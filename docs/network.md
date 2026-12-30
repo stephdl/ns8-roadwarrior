@@ -192,7 +192,7 @@ What happens to an IPv6 packet:
 - OpenVPN 2.5 to 2.7: it enters the tunnel and the client drops it at once.
 - OpenVPN 2.4 does not know `block-ipv6`: the packet reaches the hub, which drops it. The client waits, nothing leaks.
 - A client with IPv6 turned off on Linux refuses the session: `Linux can't add IPv6 to interface tun0`. The hub cannot detect it. The user adds `--pull-filter ignore ifconfig-ipv6`, and removes it if IPv6 is turned on again: without the tunnel address, the client sets no IPv6 route and IPv6 leaves outside the tunnel.
-- NetworkManager: dropped too, and it connects with IPv6 turned off. Tested in a container, not on a real desktop.
+- NetworkManager: dropped too, and it connects with IPv6 turned off.
 
 A Windows client also gets `block-outside-dns`, so Windows cannot ask its other resolvers. The hook reads the platform the client sends, `IV_PLAT`. Only `win` gets the option: other systems log an option error. A client that sends no platform does not get it and may leak DNS. The hook logs one line with the account name.
 

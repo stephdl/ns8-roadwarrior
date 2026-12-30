@@ -20,12 +20,11 @@ Drucker und der Rest Ihres Heimnetzes bleiben außerhalb des Tunnels.
 
 Ihr Administrator kann das ändern:
 
-- **Ihr gesamter Verkehr geht durch das VPN.** Ihr Surfen im Web geht vom Firmenserver aus, und
-  Ihre DNS-Anfragen gehen an den Resolver der Firma. Websites, die nur eine IPv6-Adresse haben,
-  öffnen sich nicht, und Websites mit beiden öffnen sich über IPv4. Ihr Drucker und Ihr
-  Heimnetz bleiben außerhalb des Tunnels. Das wurde nicht unter Windows, macOS, auf Telefonen
-  und Tablets getestet, auch nicht mit NetworkManager auf einem echten Desktop. Sagen Sie Ihrem
-  Administrator Bescheid, wenn sich eine Website oder eine Firmen-App nicht öffnet.
+- **Ihr gesamter Verkehr geht durch das VPN.** Ihr Surfen im Web geht vom Firmenserver aus, und Ihre
+  DNS-Anfragen gehen an den Resolver der Firma. Websites, die nur eine IPv6-Adresse haben, öffnen
+  sich nicht, und Websites mit beiden öffnen sich über IPv4. Ihr Drucker und Ihr Heimnetz bleiben
+  außerhalb des Tunnels. Sagen Sie Ihrem Administrator Bescheid, wenn sich eine Website oder eine
+  Firmen-App nicht öffnet.
 - **Sie behalten Ihre eigene Internetverbindung**, selbst wenn die anderen ihren gesamten Verkehr
   durch das VPN leiten. Sie sind dann im Standardfall. Wenn Ihr Administrator dies für Sie ändert,
   kann die VPN-Verbindung abbrechen: Verbinden Sie sich dann erneut. Bricht sie nicht ab, schalten

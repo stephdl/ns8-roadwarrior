@@ -232,8 +232,6 @@ hub node. Keep in mind:
 - The DNS queries go to the hub resolver. Windows clients also get `block-outside-dns`. The
   `openvpn` command on Linux needs one more option, given in the
   [user guide](user-guide.md#linux-with-the-openvpn-command).
-- Not tested: Windows, macOS, phones. NetworkManager, IPv6 included, was not tested on a real
-  desktop.
 
 A change of this setting closes every VPN session once, so make it when nobody is connected. Tell
 the users to do this each time you turn it on or off:
@@ -709,8 +707,7 @@ their next refresh.
 
 A network logon before the session, for a new user or an expired password, needs the VPN up
 before Windows asks for the password. Only the `certificate` mode allows it, with the profile
-started by the OpenVPN service: there is no password or TOTP check for the VPN. Joining a computer
-to the domain through the VPN is not tested.
+started by the OpenVPN service: there is no password or TOTP check for the VPN.
 
 ## Backup, restore, clone and move
 

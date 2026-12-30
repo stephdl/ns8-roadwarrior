@@ -76,9 +76,10 @@ Konten ein Konto, laden Sie sein Profil herunter und geben Sie es dem Benutzer z
   SSH eingeschlossen.
 - Nur IPv4. Ist `full_tunnel` eingeschaltet, weisen die Clients IPv6 ab, so dass es das Gerät nicht
   außerhalb des Tunnels verlässt.
-- Ist `full_tunnel` eingeschaltet, benötigen die Benutzer ein neues Profil, um nach einem
-  langen Ausfall von selbst zurückzukommen. Windows, macOS und Telefone sind damit nicht
-  getestet, NetworkManager nur in einem Container.
+- Geben Sie jedem Benutzer ein neues Profil, nachdem Sie `full_tunnel` eingeschaltet haben. Mit dem
+  alten verbindet sich das VPN nach einem langen Ausfall des Servers nicht von selbst neu. Mit
+  NetworkManager kann es auch mit dem neuen Profil hängen bleiben: Der Benutzer schaltet das VPN aus
+  und wieder ein.
 - Eine NetworkManager-Sitzung, die offen ist, während sich `full_tunnel`, `lan_access` oder
   `lan_networks` ändert, verliert ihre Tunnelrouten, bei `full_tunnel` sofort, bei den beiden
   anderen bei der nächsten erneuten Verbindung: Der Benutzer schaltet das VPN aus und wieder ein.

@@ -20,12 +20,10 @@ Su navegación web, su impresora y el resto de su red doméstica quedan fuera de
 
 Su administrador puede cambiar esto:
 
-- **Todo su tráfico pasa por la VPN.** Su navegación web sale desde el servidor de la empresa y
-  sus consultas DNS van al resolutor de la empresa. Los sitios que solo tienen una dirección IPv6
-  no se abren, y los sitios que tienen ambas se abren por IPv4. Su impresora y su red doméstica
-  quedan fuera del túnel. Esto no se ha probado en Windows, macOS, teléfonos y tabletas, ni con
-  NetworkManager en un escritorio real. Avise a su administrador si un sitio o una aplicación de
-  la empresa no se abre.
+- **Todo su tráfico pasa por la VPN.** Su navegación web sale desde el servidor de la empresa y sus
+  consultas DNS van al resolutor de la empresa. Los sitios que solo tienen una dirección IPv6 no se
+  abren, y los sitios que tienen ambas se abren por IPv4. Su impresora y su red doméstica quedan
+  fuera del túnel. Avise a su administrador si un sitio o una aplicación de la empresa no se abre.
 - **Usted conserva su propia conexión a Internet**, aunque los demás envíen todo su tráfico a través
   de la VPN. Está entonces en el caso predeterminado. Si su administrador cambia esto para usted, la
   VPN puede detenerse: vuelva a conectarse. Si no se detuvo, desactívela y vuelva a activarla, el

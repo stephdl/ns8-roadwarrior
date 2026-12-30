@@ -22,9 +22,8 @@ Your administrator can change this:
 
 - **All your traffic goes through the VPN.** Your web browsing leaves from the company server, and
   your DNS queries go to the company resolver. Sites that only have an IPv6 address do not open, and
-  sites with both open over IPv4. Your printer and your home network stay outside the tunnel. This
-  was not tested on Windows, macOS, phones and tablets, nor with NetworkManager on a real desktop.
-  Tell your administrator if a site or a company app does not open.
+  sites with both open over IPv4. Your printer and your home network stay outside the tunnel. Tell
+  your administrator if a site or a company app does not open.
 - **You keep your own Internet connection**, even when the others send all their traffic through the
   VPN. You are then in the default case. If your administrator changes this for you, the VPN may
   stop: connect again. If it did not stop, turn it off and on, the change works only then.

@@ -183,7 +183,7 @@ Qué ocurre con un paquete IPv6:
 - OpenVPN 2.5 a 2.7: entra en el túnel y el cliente lo descarta de inmediato.
 - OpenVPN 2.4 no conoce `block-ipv6`: el paquete llega al hub, que lo descarta. El cliente espera y no hay fugas.
 - Un cliente Linux con IPv6 desactivado rechaza la sesión: `Linux can't add IPv6 to interface tun0`. El hub no puede detectarlo. El usuario añade `--pull-filter ignore ifconfig-ipv6`, y lo quita si se vuelve a activar IPv6: sin la dirección del túnel, el cliente no crea ninguna ruta IPv6 e IPv6 sale fuera del túnel.
-- NetworkManager: también se descarta, y se conecta con IPv6 desactivado. Probado en un contenedor, no en un escritorio real.
+- NetworkManager: también se descarta, y se conecta con IPv6 desactivado.
 
 Un cliente Windows recibe además `block-outside-dns`, para que Windows no pueda consultar sus otros resolutores. El hook lee la plataforma que envía el cliente, `IV_PLAT`. Solo `win` recibe la opción: los demás sistemas registran un error de opción. Un cliente que no envía ninguna plataforma no la recibe y puede tener fugas de DNS. El hook anota una línea con el nombre de la cuenta.
 

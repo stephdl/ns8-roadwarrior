@@ -242,8 +242,6 @@ del nodo hub. Da tenere presente:
 - Le richieste DNS vanno al resolver dell'hub. I client Windows ricevono anche `block-outside-dns`.
   Il comando `openvpn` su Linux richiede un'opzione in più, indicata nella [guida
   utente](user-guide.md#linux-con-il-comando-openvpn).
-- Non provati: Windows, macOS, telefoni. NetworkManager, IPv6 compreso, non è stato provato su un
-  vero desktop.
 
 Una modifica di questa impostazione chiude una volta ogni sessione VPN, quindi farla quando nessuno
 è connesso. Dire agli utenti di fare quanto segue ogni volta che la si attiva o disattiva:
@@ -745,7 +743,6 @@ criteri al loro successivo aggiornamento.
 Un accesso di rete prima della sessione, per un nuovo utente o una password scaduta, richiede la VPN
 attiva prima che Windows chieda la password. Lo consente solo la modalità `certificate`, con il
 profilo avviato dal servizio OpenVPN: per la VPN non c'è alcuna verifica di password o TOTP.
-L'unione di un computer al dominio attraverso la VPN non è stata provata.
 
 ## Backup, ripristino, clonazione e spostamento
 

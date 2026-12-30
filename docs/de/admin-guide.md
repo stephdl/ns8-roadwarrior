@@ -251,8 +251,6 @@ Ist `full_tunnel` eingeschaltet, erreichen die Benutzer das Internet über den H
 - Die DNS-Anfragen gehen an den Resolver des Hubs. Windows-Clients erhalten außerdem
   `block-outside-dns`. Der Befehl `openvpn` unter Linux benötigt eine zusätzliche Option, die
   im [Benutzerhandbuch](user-guide.md#linux-mit-dem-befehl-openvpn) steht.
-- Nicht getestet: Windows, macOS, Telefone. NetworkManager, IPv6 eingeschlossen, wurde nicht
-  auf einem echten Desktop getestet.
 
 Eine Änderung dieser Einstellung schließt jede VPN-Sitzung einmal, nehmen Sie sie also vor,
 wenn niemand verbunden ist. Bitten Sie die Benutzer, jedes Mal Folgendes zu tun, wenn Sie die
@@ -783,8 +781,7 @@ nächsten Aktualisierung.
 Eine Netzwerkanmeldung vor der Sitzung, für einen neuen Benutzer oder ein abgelaufenes
 Passwort, erfordert, dass das VPN steht, bevor Windows nach dem Passwort fragt. Nur der Modus
 `certificate` erlaubt das, mit dem vom OpenVPN-Dienst gestarteten Profil: Für das VPN gibt es
-keine Passwort- oder TOTP-Prüfung. Der Beitritt eines Computers zur Domäne über das VPN ist
-nicht getestet.
+keine Passwort- oder TOTP-Prüfung.
 
 ## Backup, Wiederherstellung, Klonen und Verschieben
 

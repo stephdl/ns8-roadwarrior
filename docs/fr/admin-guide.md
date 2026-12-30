@@ -240,8 +240,6 @@ du nœud hub. Gardez à l'esprit :
 - Les requêtes DNS vont au résolveur du hub. Les clients Windows reçoivent aussi
   `block-outside-dns`. La commande `openvpn` sous Linux demande une option de plus, indiquée dans
   le [guide de l'utilisateur](user-guide.md#linux-avec-la-commande-openvpn).
-- Non testé : Windows, macOS, téléphones. NetworkManager, IPv6 compris, n'a pas été testé sur un
-  vrai poste de bureau.
 
 Un changement de ce paramètre ferme une fois toutes les sessions VPN, faites-le donc quand personne
 n'est connecté. Demandez aux utilisateurs de faire ceci chaque fois que vous l'activez ou le
@@ -751,8 +749,7 @@ partir de là, les stratégies à leur prochaine actualisation.
 Une ouverture de session par le réseau avant l'ouverture de la session Windows, pour un nouvel
 utilisateur ou un mot de passe expiré, nécessite que le VPN soit actif avant que Windows demande le
 mot de passe. Seul le mode `certificate` le permet, avec le profil lancé par le service OpenVPN :
-il n'y a pas de vérification de mot de passe ni de TOTP pour le VPN. La jonction d'un ordinateur au
-domaine à travers le VPN n'est pas testée.
+il n'y a pas de vérification de mot de passe ni de TOTP pour le VPN.
 
 ## Sauvegarde, restauration, clonage et déplacement
 

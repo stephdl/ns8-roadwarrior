@@ -74,9 +74,9 @@ il profilo e consegnarlo all'utente insieme alla [guida utente](docs/it/user-gui
   compreso.
 - Solo IPv4. Con `full_tunnel` attivo, i client rifiutano IPv6, che quindi non esce fuori dal
   tunnel.
-- Con `full_tunnel` attivo, gli utenti hanno bisogno di un nuovo profilo per ritornare da soli
-  dopo una lunga interruzione. Windows, macOS e i telefoni non sono stati provati con questa
-  opzione, NetworkManager solo in un container.
+- Dopo aver attivato `full_tunnel`, dare un nuovo profilo a ogni utente. Con quello vecchio, la VPN
+  non si riconnette da sola dopo una lunga interruzione del server. Con NetworkManager, può restare
+  bloccata anche con il nuovo profilo: l'utente spegne e riaccende la VPN.
 - Una sessione di NetworkManager aperta mentre cambia `full_tunnel`, `lan_access` o `lan_networks`
   perde le rotte del tunnel, subito per `full_tunnel`, alla riconnessione successiva per gli altri
   due: l'utente spegne e riaccende la VPN.

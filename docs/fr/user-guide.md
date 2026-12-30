@@ -24,9 +24,8 @@ Votre administrateur peut changer cela :
 - **Tout votre trafic passe par le VPN.** Votre navigation web sort depuis le serveur de
   l'entreprise, et vos requêtes DNS vont au résolveur de l'entreprise. Les sites qui n'ont qu'une
   adresse IPv6 ne s'ouvrent pas, et les sites qui ont les deux s'ouvrent en IPv4. Votre imprimante
-  et votre réseau domestique restent en dehors du tunnel. Cela n'a pas été testé sous Windows,
-  macOS, sur téléphones et tablettes, ni avec NetworkManager sur un vrai poste de bureau. Prévenez
-  votre administrateur si un site ou une application de l'entreprise ne s'ouvre pas.
+  et votre réseau domestique restent en dehors du tunnel. Prévenez votre administrateur si un site
+  ou une application de l'entreprise ne s'ouvre pas.
 - **Vous gardez votre propre connexion Internet**, même quand les autres envoient tout leur trafic
   par le VPN. Vous êtes alors dans le cas par défaut. Si votre administrateur change cela pour vous,
   le VPN peut s'arrêter : reconnectez-vous. S'il ne s'est pas arrêté, désactivez-le et réactivez-le,

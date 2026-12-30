@@ -23,8 +23,7 @@ L'amministratore può modificare questo comportamento:
 - **Tutto il traffico passa dalla VPN.** La navigazione web esce dal server aziendale, e le
   richieste DNS vanno al resolver aziendale. I siti che hanno solo un indirizzo IPv6 non si aprono,
   e i siti che hanno entrambi si aprono via IPv4. La stampante e la rete di casa restano fuori dal
-  tunnel. Questo non è stato provato su Windows, macOS, telefoni e tablet, né con NetworkManager su
-  un vero desktop. Segnalare all'amministratore se un sito o un'app aziendale non si apre.
+  tunnel. Segnalare all'amministratore se un sito o un'app aziendale non si apre.
 - **L'utente mantiene la propria connessione Internet**, anche quando gli altri fanno passare tutto
   il traffico dalla VPN. Si è allora nel caso predefinito. Se l'amministratore modifica questo per
   un utente, la sua VPN potrebbe interrompersi: riconnettersi. Se non si è interrotta, spegnerla e
