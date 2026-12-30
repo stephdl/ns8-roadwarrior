@@ -76,9 +76,8 @@ téléchargez son profil et donnez-le à l'utilisateur avec le
   compris.
 - IPv4 uniquement. Avec `full_tunnel` activé, les clients refusent IPv6, qui ne fuit donc pas
   hors du tunnel.
-- Après avoir activé `full_tunnel`, donnez un nouveau profil à chaque utilisateur. Avec l'ancien, le
-  VPN ne se reconnecte pas de lui-même après une longue coupure du serveur. Avec NetworkManager, il
-  peut rester bloqué même avec le nouveau profil : l'utilisateur désactive puis réactive le VPN.
+- `full_tunnel` marche avec les profils déjà envoyés. Après une longue coupure du serveur,
+  l'utilisateur doit couper et relancer le VPN.
 - Une session NetworkManager ouverte pendant que `full_tunnel`, `lan_access` ou `lan_networks`
   change perd ses routes du tunnel, aussitôt pour `full_tunnel`, à sa prochaine reconnexion pour les
   deux autres : l'utilisateur désactive puis réactive le VPN.

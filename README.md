@@ -69,9 +69,8 @@ download its profile and give it to the user with the [user guide](docs/user-gui
   node of this hub is reached like any computer of the LAN, SSH included.
 - IPv4 only. With `full_tunnel` on, the clients refuse IPv6, so it does not leave outside the
   tunnel.
-- After you turn `full_tunnel` on, give each user a new profile. With the old one, the VPN does not
-  reconnect by itself after a long outage of the server. With NetworkManager, it may stay stuck even
-  with the new profile: the user turns the VPN off and on.
+- `full_tunnel` works with the profiles already sent. After a long outage of the server, the user
+  must turn the VPN off and on.
 - A NetworkManager session open while `full_tunnel`, `lan_access` or `lan_networks` changes loses
   its tunnel routes, at once for `full_tunnel`, at its next reconnect for the two others: the user
   turns the VPN off and on.
