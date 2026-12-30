@@ -167,14 +167,14 @@ does not change the switch restarts nothing. Turning it off lets every app conne
 Before you turn it on, list the connections that would be cut. Run this command on the hub node:
 
 ```sh
-journalctl -t openvpn-server -g "key agreement" | grep -v "key agreement: X25519MLKEM768"
+journalctl -t ovpn-server -g "key agreement" | grep -v "key agreement: X25519MLKEM768"
 ```
 
 The refused clients are not in its output, because they never finish the handshake. Look for them
 after the change, in the same journal:
 
 ```sh
-journalctl -t openvpn-server -g "no suitable key share|no shared cipher"
+journalctl -t ovpn-server -g "no suitable key share|no shared cipher"
 ```
 
 `no suitable key share` is an app limited to X25519. `no shared cipher` is an app limited to
@@ -616,6 +616,23 @@ side open. With both dates empty, you get everything the server keeps: one year 
 on a busy server. If the result is too large, the window shows a message next to the dates: choose
 a shorter period and try again. The download is encrypted in the same way, and the JSON file does
 not change. The window of one account has its own date filter and does not change.
+
+### Ban the addresses that guess passwords
+
+CrowdSec can read the refused logins of the hub. On the node of the hub, install the CrowdSec
+module and enable the collection `pserranoa/openvpn`. It bans an IPv4 address after a few refusals
+in a short time.
+
+Only a wrong password, a wrong code and a certificate of another user count. A disabled or expired
+account does not. To see these lines:
+
+```sh
+journalctl -t ovpn-server -g "TLS Auth Error: ovpn-auth"
+```
+
+The collection also counts the packets sent without the key of the server, `tls-crypt unwrapping
+failed`. Their source address can be forged, so add your fixed addresses to the CrowdSec
+allowlist. The users behind one public address share the same ban.
 
 ## Sessions
 
