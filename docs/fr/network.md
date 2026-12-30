@@ -330,6 +330,8 @@ Le serveur pousse le résolveur de plusieurs façons, pour que chaque client en 
 - `dns server 0 address` et `resolve-domains`, le DNS fractionné des clients OpenVPN 2.6. `resolve-domains` est omis quand `full_tunnel` est activé. Ces clients envoient donc tous les noms au résolveur du VPN ;
 - `dns search-domains` : un client OpenVPN 2.7 abandonne les lignes `dhcp-option DOMAIN` quand il reçoit des options `dns`, et les reconstruit à partir de cette liste pour NetworkManager.
 
+OpenVPN ignore une ligne d'option de plus de 256 caractères. `resolve-domains` et `search-domains` sont donc répartis sur plusieurs lignes, et le client les réunit.
+
 Les domaines sont les domaines parents des noms de routes et du FQDN du nœud, plus le realm Samba quand le serveur de fichiers est ouvert. Quand l'hôte VPN partage l'un de ces domaines, les noms d'hôte complets sont poussés à la place du domaine.
 
 L'hôte du serveur VPN est volontairement laissé de côté. Sinon, un client qui conserve le résolveur du VPN pendant une reconnexion chercherait le serveur à l'intérieur du tunnel. Ce n'est plus le cas quand `full_tunnel` est activé : le client demande alors tous les noms à travers le VPN, serveur compris.
