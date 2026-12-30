@@ -1,5 +1,7 @@
 # Admin guide
 
+**English** · [Français](fr/admin-guide.md) · [Español](es/admin-guide.md) · [Italiano](it/admin-guide.md) · [Deutsch](de/admin-guide.md)
+
 This guide is for the NS8 administrator who runs the VPN. The VPN users have their own
 [user guide](user-guide.md). The path of the packets, the login and the DNS are explained in
 [how the network works](network.md).

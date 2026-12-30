@@ -1,5 +1,7 @@
 # User guide
 
+**English** · [Français](fr/user-guide.md) · [Español](es/user-guide.md) · [Italiano](it/user-guide.md) · [Deutsch](de/user-guide.md)
+
 This guide is for the people who use the VPN to reach the apps of their company from home or on
 the road. Your administrator gives you a `.ovpn` file, like `john@vpn.example.org.ovpn`, and tells
 you if you also need your password and an authenticator app. They also tell you if all your
