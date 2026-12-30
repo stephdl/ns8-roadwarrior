@@ -41,6 +41,21 @@ Check if the VPN resolver answers the node name
     ${output} =    Connect client    laptop1    -- nslookup ${fqdn} 10.66.0.1
     Should Contain    ${output}    Address: 10.66.1.2
 
+Check if a client gets every domain when they do not fit one option line
+    ${domains} =    Evaluate    [f"site-number-{number}.example.org" for number in range(18)]
+    Push domains    ${domains}
+    ${since} =    Node time
+    Connect kept client    laptop1
+    ${pushed} =    Pushed options
+    FOR    ${option}    IN    dns search-domains    dns server 0 resolve-domains
+        ${received} =    Evaluate    [d for o in $pushed if o.startswith($option + " ") for d in o[len($option):].split()]
+        Should Be True    sorted($received) == sorted($domains)    ${option} gave ${received}
+    END
+    # OpenVPN only logs a line that is too long, then connects without it
+    ${output} =    Execute Command    journalctl --since @${since} -t ovpn-server _UID=$(id -u ${module_id}) -o cat | grep 'Options error'
+    Should Be Empty    ${output}
+    [Teardown]    Restore the pushed domains
+
 Check if a disabled account cannot connect
     Run module action    disable-account    {"name": "laptop1"}
     ${output} =    Run module action    list-accounts
@@ -264,6 +279,20 @@ Check if the rights are set at creation and a missing one changes nothing
     [Teardown]    Execute Command    api-cli run module/${module_id}/remove-account --data '{"name": "rwrights"}'
 
 *** Keywords ***
+Push domains
+    [Documentation]    Replace the domains given to the clients: the server reads the file at each session
+    [Arguments]    ${domains}
+    ${file} =    Set Variable    /home/${module_id}/.config/state/ovpn/push.json
+    ${json} =    Evaluate    json.dumps($domains)    modules=json
+    ${rc} =    Execute Command    cp ${file} /root/rw-push.json && jq --argjson domains '${json}' '.domains = $domains' /root/rw-push.json > ${file}
+    ...    return_rc=True  return_stdout=False
+    Should Be Equal As Integers    ${rc}  0
+
+Restore the pushed domains
+    Remove kept client
+    # cat keeps the owner of the file
+    Execute Command    test -s /root/rw-push.json && cat /root/rw-push.json > /home/${module_id}/.config/state/ovpn/push.json; rm -f /root/rw-push.json
+
 Move the management socket
     [Arguments]    ${from}    ${to}
     ${rc} =    Execute Command    runagent -m ${module_id} podman exec openvpn-server mv /etc/openvpn/run/${from} /etc/openvpn/run/${to}
