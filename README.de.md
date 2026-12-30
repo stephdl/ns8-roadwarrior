@@ -43,8 +43,8 @@ oder vom lokalen Netzwerk des Hubs ferngehalten werden und erreicht dennoch die 
 - [Benutzerhandbuch](docs/de/user-guide.md): für die VPN-Benutzer. Den Client unter Windows,
   Linux, macOS oder auf einem Telefon installieren, die `.ovpn`-Datei importieren, verbinden,
   prüfen.
-- [So funktioniert das Netzwerk](docs/de/network.md): der Weg eines Pakets, die Anmeldung, wohin
-  die Pakete gehen können, das DNS, der Hub und seine Knoten.
+- [So funktioniert das Netzwerk](docs/de/network.md): für die Entwickler des Moduls. Der Weg eines
+  Pakets, die Anmeldung, die Firewall-Regeln, das DNS, der Hub und seine Knoten.
 
 ## Schnellstart
 
@@ -74,16 +74,13 @@ Konten ein Konto, laden Sie sein Profil herunter und geben Sie es dem Benutzer z
 - Die Geräte im LAN sehen die Adresse des Hub-Knotens, nicht die des Benutzers. Ein
   Cluster-Knoten, der kein Knoten dieses Hubs ist, wird wie jeder Computer des LAN erreicht,
   SSH eingeschlossen.
-- Eine NetworkManager-Sitzung, die offen ist, während sich `lan_access` oder `lan_networks`
-  ändert, verliert bei der nächsten erneuten Verbindung ihre Tunnelrouten: Der Benutzer
-  schaltet das VPN aus und wieder ein.
 - Nur IPv4. Ist `full_tunnel` eingeschaltet, weisen die Clients IPv6 ab, so dass es das Gerät nicht
   außerhalb des Tunnels verlässt.
-- Ist `full_tunnel` eingeschaltet, benötigen die Benutzer ein neues Profil, um nach einem
-  langen Ausfall von selbst zurückzukommen. Windows, macOS und Telefone sind damit nicht
-  getestet, NetworkManager nur in einem Container.
-- Eine NetworkManager-Sitzung, die offen ist, während sich `full_tunnel` ändert, verliert ihre
-  Tunnelrouten: Der Benutzer schaltet das VPN aus und wieder ein.
+- `full_tunnel` funktioniert mit den bereits versendeten Profilen. Nach einem langen Ausfall des
+  Servers muss der Benutzer das VPN aus- und wieder einschalten.
+- Eine NetworkManager-Sitzung, die offen ist, während sich `full_tunnel`, `lan_access` oder
+  `lan_networks` ändert, verliert ihre Tunnelrouten, bei `full_tunnel` sofort, bei den beiden
+  anderen bei der nächsten erneuten Verbindung: Der Benutzer schaltet das VPN aus und wieder ein.
 - `host`, `port`, `network` und `auth_mode` können nicht geändert werden, solange Konten
   vorhanden sind.
 - Der Authenticator wird vom Administrator zusammen mit dem Benutzer auf der Seite Konten

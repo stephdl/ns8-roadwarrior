@@ -16,37 +16,26 @@ flowchart LR
 ```
 
 Standardmäßig überträgt das VPN nur den Verkehr zu den Firmenservern. Ihr Surfen im Web, Ihr
-Drucker und der Rest Ihres Heimnetzes bleiben außerhalb des Tunnels, wie ohne das VPN.
+Drucker und der Rest Ihres Heimnetzes bleiben außerhalb des Tunnels.
 
-Ihr Administrator kann auch Ihren gesamten Verkehr durch das VPN leiten. Ihr Surfen im Web geht
-dann vom Firmenserver aus, und Ihre DNS-Anfragen gehen an den Resolver der Firma. Der Befehl
-`openvpn` unter Linux benötigt für das DNS eine zusätzliche Option, siehe unten. Websites, die
-nur eine IPv6-Adresse haben, öffnen sich nicht, und Websites mit beiden öffnen sich über IPv4.
-Ihr Drucker und Ihr Heimnetz bleiben außerhalb des Tunnels.
+Ihr Administrator kann das ändern:
 
-Ihr Administrator kann Ihren Internetverkehr auch außerhalb des VPN halten, selbst wenn die
-anderen ihn durch das VPN leiten. Verfahren Sie dann so, wie wenn nur der Firmenverkehr durch
-das VPN geht: Setzen Sie unter Linux mit NetworkManager die unten gezeigte Option
-`never-default`, sonst haben Sie kein Internet, solange das VPN eingeschaltet ist. Wenn Ihr
-Administrator dies für Sie ändert, wird das VPN beendet. Ändern Sie die Option und verbinden
-Sie sich dann erneut.
+- **Ihr gesamter Verkehr geht durch das VPN.** Ihr Surfen im Web geht vom Firmenserver aus, und Ihre
+  DNS-Anfragen gehen an den Resolver der Firma. Websites, die nur eine IPv6-Adresse haben, öffnen
+  sich nicht, und Websites mit beiden öffnen sich über IPv4. Ihr Drucker und Ihr Heimnetz bleiben
+  außerhalb des Tunnels. Sagen Sie Ihrem Administrator Bescheid, wenn sich eine Website oder eine
+  Firmen-App nicht öffnet.
+- **Sie behalten Ihre eigene Internetverbindung**, selbst wenn die anderen ihren gesamten Verkehr
+  durch das VPN leiten. Sie sind dann im Standardfall. Wenn Ihr Administrator dies für Sie ändert,
+  kann die VPN-Verbindung abbrechen: Verbinden Sie sich dann erneut. Bricht sie nicht ab, schalten
+  Sie das VPN aus und wieder ein, die Änderung wirkt erst dann.
+- **Sie erreichen auch einige Netzwerke der Firma**, zum Beispiel einen Drucker oder ein NAS.
+  Wenn Ihr Heimnetz dieselben Adressen wie eines davon verwendet, erreichen Sie nur eines der
+  beiden.
 
-Wenn Ihr Administrator dies ein- oder ausschaltet:
-
-- laden Sie Ihr Profil erneut herunter;
-- ändern Sie unter Linux mit NetworkManager die Option `never-default` wie unten gezeigt, und
-  schalten Sie dann das VPN aus und wieder ein. Sonst verlässt Ihr Verkehr das Gerät außerhalb
-  des VPN.
-
-Mit Ihrem gesamten Verkehr im VPN wurden folgende nicht getestet: Windows, macOS, Telefone und
-Tablets. NetworkManager wurde nicht auf einem echten Desktop getestet. Sagen Sie Ihrem
-Administrator Bescheid, wenn sich eine Website oder eine Firmen-App nicht öffnet.
-
-Ihr Administrator kann auch einige Netzwerke der Firma öffnen, zum Beispiel einen Drucker oder
-ein NAS. Wenn Ihr Heimnetz dieselben Adressen wie eines davon verwendet, erreichen Sie nur
-eines der beiden. Wenn Ihr Administrator diese Netzwerke ändert und Sie Linux mit
-NetworkManager nutzen, schalten Sie das VPN aus und wieder ein. Sonst kann Ihr Verkehr das
-Gerät später außerhalb des VPN verlassen.
+Wenn Ihr Administrator das erste ein- oder ausschaltet, laden Sie Ihr Profil erneut herunter.
+Unter Linux mit NetworkManager erfordert jede Änderung eine Handlung von Ihnen: siehe
+[Nach einer Änderung](#nach-einer-änderung-durch-ihren-administrator).
 
 Die `.ovpn`-Datei ist Ihr Schlüssel. Halten Sie sie geheim, senden Sie sie niemandem per
 E-Mail. Wenn Sie den Computer verlieren, auf dem sie liegt, sagen Sie Ihrem Administrator
@@ -93,25 +82,30 @@ Importieren Sie die Datei:
 nmcli connection import type openvpn file john@vpn.example.org.ovpn
 ```
 
-Wenn nur der Firmenverkehr durch das VPN geht, weisen Sie NetworkManager an, den Rest außerhalb
-zu halten. Das gilt auch, wenn Ihr Administrator Ihren eigenen Internetverkehr außerhalb des
-VPN hält. Ohne diese Einstellung sendet NetworkManager
-alles ins VPN, und Sie verlieren das Internet:
+Wenn die GNOME-Einstellungen die Datei ablehnen, bitten Sie Ihren Administrator um das Archiv.
+Entpacken Sie es und importieren Sie `john@vpn.example.org-separate-files.ovpn`: Es ist
+dasselbe Profil mit den Schlüsseln als separate Dateien.
+
+Teilen Sie dann NetworkManager mit, wohin Ihr Internetverkehr geht, mit der Option
+`never-default`.
+
+Wenn nur der Verkehr der Firma durch das VPN geht, setzen Sie sie auf `yes`. Sonst verlieren Sie das
+Internet:
 
 ```sh
 nmcli connection modify "john@vpn.example.org" ipv4.never-default yes ipv6.never-default yes
 ```
 
-In den grafischen Einstellungen heißt dieselbe Option **Diese Verbindung nur für Ressourcen in
-deren Netzwerk verwenden**, in den Reitern IPv4 und IPv6 der Verbindung.
-
-Wenn Ihr gesamter Verkehr durch das VPN geht, setzen Sie diese Option nicht. Wenn Sie sie
-früher gesetzt haben, entfernen Sie sie, sonst verlässt Ihr Verkehr das Gerät außerhalb des
-VPN. Wenn Ihr Administrator die Einstellung wieder ausschaltet, setzen Sie die Option erneut:
+Wenn Ihr gesamter Verkehr durch das VPN geht, setzen Sie sie auf `no`. Mit `yes` verlässt Ihr
+Verkehr das Gerät außerhalb des VPN:
 
 ```sh
 nmcli connection modify "john@vpn.example.org" ipv4.never-default no ipv6.never-default no
 ```
+
+Nach einem Import ist `never-default` `no`. In den grafischen Einstellungen heißt dieselbe Option
+**Diese Verbindung nur für Ressourcen in deren Netzwerk verwenden**, in den Reitern IPv4 und IPv6
+der Verbindung.
 
 Verbinden Sie sich über das Netzwerkmenü des Desktops oder mit:
 
@@ -119,14 +113,18 @@ Verbinden Sie sich über das Netzwerkmenü des Desktops oder mit:
 nmcli connection up "john@vpn.example.org" --ask
 ```
 
-Nachdem Ihr Administrator die Einstellung geändert hat, zeigt NetworkManager das VPN als
-verbunden an, aber die Firmen-Apps öffnen sich nicht, und Ihr Verkehr verlässt das Gerät
-außerhalb des VPN. Nach einem langen Ausfall des VPN-Servers kann es auch verbunden bleiben,
-ohne dass irgendetwas funktioniert. Schalten Sie in beiden Fällen das VPN aus und wieder ein.
+#### Nach einer Änderung durch Ihren Administrator
 
-Wenn die GNOME-Einstellungen die Datei ablehnen, bitten Sie Ihren Administrator um das Archiv.
-Es enthält dasselbe Profil mit den Schlüsseln als separate Dateien: Importieren Sie
-`john@vpn.example.org-separate-files.ovpn`, nachdem Sie es entpackt haben.
+1. Wenn Ihr gesamter Verkehr jetzt durch das VPN geht, oder nicht mehr, setzen Sie
+   `never-default` wie oben.
+2. Schalten Sie das VPN aus und wieder ein. Tun Sie das auch, wenn sich die Firmennetzwerke
+   ändern, die Sie erreichen.
+
+Bis dahin kann NetworkManager das VPN als verbunden anzeigen, während sich die Firmen-Apps nicht
+öffnen und Ihr Verkehr das Gerät außerhalb des VPN verlässt.
+
+Nach einem langen Ausfall des VPN-Servers kann es auch verbunden bleiben, ohne dass irgendetwas
+funktioniert. Schalten Sie das VPN aus und wieder ein.
 
 ### Linux mit dem Befehl openvpn
 
@@ -145,8 +143,8 @@ Wenn Ihr gesamter Verkehr durch das VPN geht, fügen Sie dem Befehl außerdem
 `--dhcp-option DOMAIN-ROUTE .` hinzu. Ohne diese Option kann systemd-resolved weiterhin Ihre
 anderen Resolver fragen.
 
-Wenn IPv6 auf Ihrem Linux-System ausgeschaltet ist, bricht der Befehl mit `Linux can't add
-IPv6 to interface tun0` ab, wenn Ihr gesamter Verkehr durch das VPN geht. Fügen Sie dem Befehl
+Wenn IPv6 auf Ihrem Linux-System ausgeschaltet ist, bricht der Befehl mit
+`Linux can't add IPv6 to interface tun0` ab, wenn Ihr gesamter Verkehr durch das VPN geht. Fügen Sie dem Befehl
 diese Option hinzu:
 
 ```sh
@@ -249,8 +247,8 @@ bedeutet, dass der Computer das VPN-DNS nicht verwendet. Dann:
 | Der Client verbindet sich nie, er versucht es immer wieder | Prüfen Sie Ihr Internet. Ihr Netzwerk blockiert möglicherweise UDP: Versuchen Sie ein anderes, oder sagen Sie Ihrem Administrator Bescheid |
 | Authentication failed (Authentifizierung fehlgeschlagen) | Prüfen Sie Ihren Benutzernamen und Ihr Passwort. Ihr Konto kann deaktiviert oder abgelaufen sein: Fragen Sie Ihren Administrator |
 | Der Code wird abgelehnt | Prüfen Sie die Uhrzeit Ihres Telefons: Sie muss stimmen. Verwenden Sie einen neuen Code, jeder funktioniert nur einmal |
-| Verbunden, aber kein Internet | Unter Linux: Wenn nur der Firmenverkehr durch das VPN geht oder Ihr Internetverkehr außerhalb davon bleibt, setzen Sie die oben genannte Option von NetworkManager |
-| Verbunden, aber der Verkehr verlässt das Gerät außerhalb des VPN | Unter Linux: Wenn Ihr gesamter Verkehr durch das VPN geht, entfernen Sie die oben genannte Option von NetworkManager |
+| Verbunden, aber kein Internet | Unter Linux: Wenn nur der Firmenverkehr durch das VPN geht oder Ihr Internetverkehr außerhalb davon bleibt, setzen Sie `never-default` auf `yes`, wie oben |
+| Verbunden, aber der Verkehr verlässt das Gerät außerhalb des VPN | Unter Linux: Wenn Ihr gesamter Verkehr durch das VPN geht, setzen Sie `never-default` auf `no`, wie oben |
 | Nach einer Änderung der Einstellung funktioniert das Web, aber die Firmen-Apps öffnen sich nicht | Ihr Verkehr verlässt das Gerät außerhalb des VPN. Schalten Sie das VPN aus und wieder ein |
 | Ein Drucker oder NAS der Firma antwortet nicht | Ihr Heimnetz verwendet möglicherweise dieselben Adressen. Sagen Sie Ihrem Administrator Bescheid |
 | Nach einem Ausfall funktioniert nichts | Schalten Sie das VPN aus und wieder ein. Mit dem gesamten Verkehr im VPN laden Sie Ihr Profil erneut herunter |

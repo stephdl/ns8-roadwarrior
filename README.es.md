@@ -43,8 +43,8 @@ Internet o a la red local del hub, y sigue accediendo a las aplicaciones.
   resolución de problemas.
 - [Guía del usuario](docs/es/user-guide.md): para los usuarios de la VPN. Instalar el cliente en
   Windows, Linux, macOS o un teléfono, importar el archivo `.ovpn`, conectarse, comprobar.
-- [Cómo funciona la red](docs/es/network.md): el recorrido de un paquete, el inicio de sesión,
-  adónde pueden ir los paquetes, el DNS, el hub y sus nodos.
+- [Cómo funciona la red](docs/es/network.md): para los desarrolladores del módulo. El recorrido de
+  un paquete, el inicio de sesión, las reglas del cortafuegos, el DNS, el hub y sus nodos.
 
 ## Inicio rápido
 
@@ -66,22 +66,20 @@ su perfil y entrégueselo al usuario junto con la [guía del usuario](docs/es/us
 
 ## Limitaciones conocidas
 
-- Una instancia por nodo. Sus usuarios se conectan a un hub por VPN.
+- Una instancia por nodo. Sus usuarios se conectan a un solo hub por cada VPN.
 - La VPN solo llega a los nodos. El acceso a Internet necesita `full_tunnel` activado, y la LAN
   del nodo del hub necesita `lan_access` activado con una red en `lan_networks`. Nunca se llega
   a la LAN situada detrás de otro nodo.
 - Los dispositivos de la LAN ven la dirección del nodo del hub, no la del usuario. A un nodo del
   clúster que no es un nodo de este hub se accede como a cualquier equipo de la LAN, SSH
   incluido.
-- Una sesión de NetworkManager abierta mientras cambia `lan_access` o `lan_networks` pierde sus
-  rutas del túnel en la siguiente reconexión: el usuario desactiva y vuelve a activar la VPN.
 - Solo IPv4. Con `full_tunnel` activado, los clientes rechazan IPv6, por lo que este no sale
   fuera del túnel.
-- Con `full_tunnel` activado, los usuarios necesitan un perfil nuevo para volver a conectarse
-  solos tras una interrupción prolongada. Windows, macOS y los teléfonos no se han probado con
-  esta opción, y NetworkManager solo en un contenedor.
-- Una sesión de NetworkManager abierta mientras cambia `full_tunnel` pierde sus rutas del túnel:
-  el usuario desactiva y vuelve a activar la VPN.
+- `full_tunnel` funciona con los perfiles ya enviados. Tras una interrupción prolongada del
+  servidor, el usuario debe desactivar y volver a activar la VPN.
+- Una sesión de NetworkManager abierta mientras cambia `full_tunnel`, `lan_access` o
+  `lan_networks` pierde sus rutas del túnel, de inmediato con `full_tunnel`, en la siguiente
+  reconexión con los otros dos: el usuario desactiva y vuelve a activar la VPN.
 - `host`, `port`, `network` y `auth_mode` no se pueden cambiar mientras existan cuentas.
 - El autenticador lo configura el administrador, junto con el usuario, desde la página Cuentas.
 - En el modo de certificado, el perfil por sí solo da acceso. Envíelo por un canal seguro.

@@ -3,24 +3,24 @@
 [English](../admin-guide.md) · [Français](../fr/admin-guide.md) · [Español](../es/admin-guide.md) · [Italiano](../it/admin-guide.md) · **Deutsch**
 
 Dieses Handbuch ist für den NS8-Administrator, der das VPN betreibt. Die VPN-Benutzer haben ihr
-eigenes [Benutzerhandbuch](user-guide.md). Der Weg der Pakete, die Anmeldung und das DNS werden
-in [So funktioniert das Netzwerk](network.md) erklärt.
+eigenes [Benutzerhandbuch](user-guide.md). Für die Entwickler des Moduls gibt es
+[So funktioniert das Netzwerk](network.md).
 
 Die Beispiele verwenden den Hub `roadwarrior1` und einen zweiten Knoten mit `roadwarrior2`.
 
 ## Installation
 
-Das Modul benötigt NethServer 8 Core 3.26.0 oder neuer. Ältere Core-Versionen können das
-tun-Gerät unter Debian 13 nicht an einen rootless Container übergeben
-(NethServer/ns8-core#1422). Es läuft unter Rocky Linux 9 und Debian 13.
+Das Modul benötigt NethServer 8 Core 3.26.0 oder neuer, unter Rocky Linux 9 oder Debian 13.
+Ältere Core-Versionen können das tun-Gerät unter Debian 13 nicht an einen rootless Container
+übergeben (NethServer/ns8-core#1422).
 
 ```sh
 add-module ghcr.io/stephdl/roadwarrior:latest 1
 ```
 
-Die Ausgabe des Befehls liefert den Namen der Instanz, zum Beispiel `roadwarrior1`. Das Modul
-lädt ein zweites Image, `ghcr.io/stephdl/roadwarrior-server`, das OpenVPN und dnsmasq ausführt.
-Auf einem Knoten kann nur eine Instanz laufen.
+Die Ausgabe liefert den Namen der Instanz, zum Beispiel `roadwarrior1`. Das Modul lädt ein
+zweites Image, `ghcr.io/stephdl/roadwarrior-server`, das OpenVPN und dnsmasq ausführt. Auf einem
+Knoten kann nur eine Instanz laufen.
 
 ## Ein Hub und seine Knoten
 
@@ -49,6 +49,9 @@ hinzu: Er hat keine Benutzer und öffnet keinen öffentlichen Port.
 Ein Cluster kann ein VPN für alle Knoten betreiben, oder getrennte VPNs: andere Benutzer, eine
 andere Benutzerdomäne oder ein anderer Anmeldemodus.
 
+Auf Test-VMs erreichte ein Client etwa 300 Mbit/s zu einem anderen Knoten, über HTTP, HTTPS und SMB.
+Rechnen Sie bei den Apps des Hub-Knotens mit demselben Wert: Deren Verkehr nimmt denselben Weg.
+
 So bauen Sie ein VPN für mehrere Knoten:
 
 1. Installieren Sie auf jedem Knoten mit Apps, die Sie erreichen möchten, eine Instanz.
@@ -59,8 +62,7 @@ So bauen Sie ein VPN für mehrere Knoten:
 
 Die Seite **Knoten** des Hubs listet seine Knoten auf, was jeder freigibt und den Zustand ihrer
 Verbindung. Auf einem Knoten eines Hubs zeigen die Seiten Konten, Sitzungen und Knoten eine
-Schaltfläche, die dieselbe Seite auf dem Hub öffnet.
-Über die Befehlszeile:
+Schaltfläche, die dieselbe Seite auf dem Hub öffnet. Über die Befehlszeile:
 
 ```sh
 api-cli run module/roadwarrior1/list-spokes
@@ -103,9 +105,18 @@ Hubs sendet nur `mode`, `hub`, `expose_samba` und `expose_ssh`.
 
 ### Felder
 
+Diese Felder gelten für einen Hub und für einen Knoten eines Hubs:
+
 - `mode`: `hub` (Standard) oder `spoke`, ein Knoten eines Hubs.
 - `hub`: bei `spoke` die Instanz des Hubs, dem dieser Knoten beitritt, zum Beispiel
   `roadwarrior1`.
+- `expose_samba`: die Ports des Samba-Domänencontrollers des Knotens öffnen und eine Route zu
+  ihm an die Clients übertragen. Siehe
+  [Ein Domänencontroller auf dem Hub-Knoten](#ein-domänencontroller-auf-dem-hub-knoten).
+- `expose_ssh`: SSH von den VPN-Benutzern annehmen, auf den Ports, auf denen sshd antwortet.
+
+Diese Felder sind nur für einen Hub:
+
 - `host`: Name oder Adresse, mit der sich die Clients verbinden. Beim ersten Mal schlägt die
   Seite Einstellungen den FQDN des Knotens vor. Verwenden Sie besser einen eigenen Namen, zum
   Beispiel `vpn.example.org`: siehe [DNS](#dns).
@@ -114,41 +125,42 @@ Hubs sendet nur `mode`, `hub`, `expose_samba` und `expose_ssh`.
 - `network`: privates IPv4-Netzwerk von /16 bis /28, zum Beispiel `10.8.0.0/24`. Der Hub belegt
   zusätzlich das benachbarte Netzwerk für die Verbindung der Knoten, hier `10.8.1.0/24`. Dieses
   Paar darf sich weder mit dem Netzwerk des Clusters noch mit einem Netzwerk des Knotens
-  überschneiden, und beide Hälften müssen privat sein.
+  überschneiden, und beide Hälften müssen privat sein. Wählen Sie ein Netzwerk, das größer als
+  die Anzahl der Konten ist, damit jedes Konto seine VPN-Adresse behält.
 - `auth_mode`: `certificate`, oder `certificate_password`, um zusätzlich das Passwort der
   Benutzerdomäne zu prüfen.
 - `user_domain`: die Benutzerdomäne, erforderlich bei `certificate_password`.
 - `totp_required`: Konten ohne Authenticator abweisen. Erfordert `certificate_password`.
-- `expose_samba`: die Ports des Samba-Domänencontrollers des Knotens öffnen und eine Route zu
-  ihm an die Clients übertragen. Siehe
-  [Ein Domänencontroller auf dem Hub-Knoten](#ein-domänencontroller-auf-dem-hub-knoten).
-- `expose_ssh`: SSH von den VPN-Benutzern annehmen, auf den Ports, auf denen sshd antwortet.
-- `full_tunnel`: nur auf einem Hub, den gesamten Verkehr der Benutzer über den Hub ins Internet
-  senden. Die Seite Einstellungen nennt dies **Den gesamten Verkehr über den Hub senden**. Eine
-  Anfrage ohne dieses Feld behält den gespeicherten Wert. Siehe
+- `full_tunnel`, **Den gesamten Verkehr über den Hub senden**: den gesamten Verkehr der Benutzer
+  über den Hub ins Internet senden. Siehe
   [Der gesamte Verkehr über den Hub](#der-gesamte-verkehr-über-den-hub).
-- `require_post_quantum`: nur auf einem Hub, nur die VPN-Apps annehmen, die den
-  Post-Quantum-Schlüsselaustausch anbieten. Standardmäßig aus. Die Seite Einstellungen nennt
-  dies **Post-Quantum-Schlüsselaustausch verlangen**, im Abschnitt **Verbindungssicherheit**.
-  Eine Anfrage ohne dieses Feld behält den gespeicherten Wert. Siehe
+- `require_post_quantum`, **Post-Quantum-Schlüsselaustausch verlangen**: nur die VPN-Apps
+  annehmen, die ihn anbieten. Standardmäßig aus. Siehe
   [Den Post-Quantum-Schlüsselaustausch verlangen](#den-post-quantum-schlüsselaustausch-verlangen).
-- `lan_access`: nur auf einem Hub, die Netzwerke aus `lan_networks` für die Benutzer öffnen.
-  `false` schließt sie und behält die Liste. `true` benötigt eine Liste, gesendet oder
-  gespeichert. Eine Anfrage ohne dieses Feld behält den gespeicherten Wert. Die Seite
-  Einstellungen nennt dies **Das lokale Netzwerk des Hubs für das VPN öffnen**. Siehe
+- `lan_access`, **Das lokale Netzwerk des Hubs für das VPN öffnen**: die Netzwerke aus
+  `lan_networks` für die Benutzer öffnen. Siehe
   [Netzwerke hinter dem Hub](#netzwerke-hinter-dem-hub).
-- `lan_networks`: nur auf einem Hub, die privaten Netzwerke hinter dem Hub-Knoten, die die
-  Benutzer erreichen, zum Beispiel `["192.168.1.0/24"]`. Eine einzelne Adresse wird als /32
-  gespeichert. Standardmäßig leer. Eine Anfrage ohne dieses Feld behält die gespeicherte Liste.
-  Die Seite Einstellungen nennt dies **Zu öffnende Netzwerke oder Adressen**.
+- `lan_networks`, **Zu öffnende Netzwerke oder Adressen**: die privaten Netzwerke hinter dem
+  Hub-Knoten, zum Beispiel `["192.168.1.0/24"]`. Eine einzelne Adresse wird als /32
+  gespeichert. Standardmäßig leer.
 
-Eine Anfrage ohne ein Feld: `full_tunnel`, `require_post_quantum`, `lan_access` und
-`lan_networks` behalten ihren gespeicherten Wert.
-`totp_required`, `expose_samba` und `expose_ssh` werden auf false gesetzt. `user_domain` ist
-bei `certificate_password` erforderlich: Ohne dieses Feld schlägt die Anfrage mit
-`user_domain_required` fehl.
+Wenn eine Anfrage ein Feld auslässt, behalten `full_tunnel`, `require_post_quantum`,
+`lan_access` und `lan_networks` ihren gespeicherten Wert. `totp_required`, `expose_samba` und
+`expose_ssh` werden auf false gesetzt.
 
-Was die VPN-Benutzer auf einem Knoten erreichen:
+Was die VPN-Benutzer erreichen:
+
+```mermaid
+flowchart LR
+    U["VPN user"] --> H["hub"]
+    H --> N["nodes of the hub<br/>web apps"]
+    H -. "with expose_samba" .-> S["Samba domain controllers"]
+    H -. "with expose_ssh" .-> SSH["SSH of the nodes"]
+    H -. "with lan_access" .-> L["LAN behind the hub node"]
+    H -. "with full_tunnel" .-> I["Internet"]
+```
+
+Die auf einem Knoten offenen Ports:
 
 | Port | Offen |
 | --- | --- |
@@ -165,210 +177,214 @@ speichern Sie die Einstellungen erneut.
 
 Standardmäßig verbinden sich die Benutzer mit dem besten Schlüsselaustausch, den ihre App
 kennt. Eine aktuelle App verwendet `X25519MLKEM768`, den ein künftiger Quantencomputer nicht
-brechen kann. Eine ältere App verwendet `X25519`, und Verkehr, den jemand heute aufzeichnet,
-könnte später gelesen werden.
+brechen kann. Eine ältere App verwendet `X25519`, und ihr Verkehr könnte, wenn er heute
+aufgezeichnet wird, später gelesen werden.
 
-Schalten Sie **Post-Quantum-Schlüsselaustausch verlangen** ein, im Abschnitt
-**Verbindungssicherheit** der Seite Einstellungen. Der Benutzerserver weist dann zwei Arten von
-Clients ab: eine App, die `X25519MLKEM768` nicht anbietet, und eine auf TLS 1.2 beschränkte
-App. Apps, die mit einer OpenSSL-Version vor 3.5 gebaut wurden, gehören dazu, zum Beispiel die
-von Debian 12 oder Ubuntu 24.04. Die abgewiesene App zeigt keinen brauchbaren Grund an,
-höchstens `TLS handshake failed`. Informieren Sie die Benutzer, bevor Sie die Option
-einschalten.
+Ist **Post-Quantum-Schlüsselaustausch verlangen** eingeschaltet, im Abschnitt
+**Verbindungssicherheit** der Seite Einstellungen, weist der Benutzerserver eine App ab, die
+`X25519MLKEM768` nicht anbietet oder auf TLS 1.2 beschränkt ist. Das ist bei den Apps der Fall,
+die mit einer OpenSSL-Version vor 3.5 gebaut wurden, wie die von Debian 12 oder Ubuntu 24.04.
+Die abgewiesene App zeigt höchstens `TLS handshake failed` an, informieren Sie also die
+Benutzer, bevor Sie die Option einschalten.
 
-Die Änderung startet den Hub neu. Jede Sitzung und die Verbindung der Knoten werden einmal
-unterbrochen und kommen dann zurück. Eine ältere App kann nicht zurückkommen. Die Benutzer
-behalten ihr Profil: Senden Sie kein neues. Ein Speichern, das den Schalter nicht ändert,
-startet nichts neu. Wird er ausgeschaltet, kann sich wieder jede App verbinden.
-
-Listen Sie vor dem Einschalten die Verbindungen auf, die unterbrochen würden. Führen Sie diesen
+Listen Sie vor der Änderung die Verbindungen auf, die unterbrochen würden. Führen Sie diesen
 Befehl auf dem Hub-Knoten aus:
 
 ```sh
 journalctl -t ovpn-server -g "key agreement" | grep -v "key agreement: X25519MLKEM768"
 ```
 
-Die abgewiesenen Clients erscheinen nicht in dieser Ausgabe, weil sie den Handshake nie
-abschließen. Suchen Sie sie nach der Änderung im selben Journal:
+Suchen Sie nach der Änderung die abgewiesenen Clients. Sie schließen den Handshake nie ab, der
+erste Befehl zeigt sie also nicht:
 
 ```sh
 journalctl -t ovpn-server -g "no suitable key share|no shared cipher"
 ```
 
-`no suitable key share` ist eine auf X25519 beschränkte App. `no shared cipher` ist eine auf
-TLS 1.2 beschränkte App. Die Verbindung der Knoten verlangt immer den Post-Quantum-Austausch,
-mit oder ohne diesen Schalter.
+`no suitable key share` ist eine auf X25519 beschränkte App, `no shared cipher` eine auf TLS 1.2
+beschränkte App.
+
+Eine Änderung des Schalters startet den Hub neu: Jede Sitzung und die Verbindung der Knoten
+werden einmal unterbrochen und kommen dann zurück, außer den älteren Apps. Die Benutzer
+behalten ihr Profil. Wird er ausgeschaltet, kann sich wieder jede App verbinden. Die Verbindung
+der Knoten verlangt immer den Post-Quantum-Austausch, mit oder ohne diesen Schalter.
 
 ### Ein Domänencontroller auf dem Hub-Knoten
 
 Ein Domänencontroller kann auf demselben Knoten wie der Hub laufen, sogar auf der Hauptadresse
 des Knotens. Ist `expose_samba` eingeschaltet, erreichen ihn die Benutzer über das VPN, und er
-sieht ihre VPN-Adresse.
+sieht ihre VPN-Adresse. Speichern Sie die Einstellungen des Hubs erneut, nachdem Sie einen
+Domänencontroller hinzugefügt oder seine Adresse geändert haben.
 
-- Ein Domänencontroller auf einer Adresse der Hauptnetzwerkkarte des Knotens, der Hauptadresse
-  oder einer zweiten: Auf dieser Adresse sind nur die Samba-Ports und Ping offen. SSH,
-  cluster-admin auf 80 und 443, 9090 und 9100 bleiben geschlossen, auch wenn `expose_ssh`
-  eingeschaltet ist.
-- Ein Domänencontroller auf einer anderen Karte des Knotens oder auf einem anderen Knoten:
-  Seine Adresse öffnet, was die obige Tabelle für einen Knoten auflistet. 80 und 443 sind
-  offen, cluster-admin eingeschlossen, und SSH, wenn `expose_ssh` eingeschaltet ist. 9090 und
-  9100 bleiben geschlossen. Das ist wie bisher.
-- Ein Benutzer im Büro, in einem privaten Netzwerk, erhält keine Route zum Domänencontroller,
-  wenn dieser zugleich die Adresse des Servers ist. Der Computer erreicht ihn direkt über das
-  LAN. Der Realm wird weiterhin über das VPN aufgelöst.
-- Wenn der Router des Büros die Quelle der Verbindungen verbirgt, die er aus dem Internet an
-  den Hub weiterleitet, sieht jeder Benutzer wie ein Benutzer im Büro aus. Die Benutzer
-  außerhalb erreichen dann diesen Domänencontroller nicht.
-- Nachdem Sie einen Domänencontroller hinzugefügt oder seine Adresse geändert haben, speichern
-  Sie die Einstellungen des Hubs erneut.
+Was seine Adresse öffnet, hängt davon ab, wo sie liegt:
+
+- Auf der Hauptnetzwerkkarte des Knotens, Hauptadresse oder eine zweite: nur die Samba-Ports
+  und Ping. SSH, cluster-admin auf 80 und 443, 9090 und 9100 bleiben geschlossen, auch wenn
+  `expose_ssh` eingeschaltet ist.
+- Auf einer anderen Karte oder auf einem anderen Knoten: die Ports der obigen Tabelle. 80 und
+  443 sind offen, cluster-admin eingeschlossen, und SSH, wenn `expose_ssh` eingeschaltet ist.
+  9090 und 9100 bleiben geschlossen.
+
+Das VPN übernimmt den Verkehr zur Adresse eines freigegebenen Domänencontrollers, oft die
+LAN-Adresse seines Knotens. SSH zu dieser Adresse schlägt dann fehl, außer im zweiten Fall mit
+eingeschaltetem `expose_ssh`. SSH zur öffentlichen Adresse des Knotens funktioniert weiterhin.
+
+Ein Benutzer im Büro, in einem privaten Netzwerk, erhält keine Route zum Domänencontroller, wenn
+dessen Adresse zugleich die Adresse des Servers ist. Der Computer erreicht ihn direkt über das LAN,
+und der Realm wird weiterhin über das VPN aufgelöst.
+
+Wenn der Router des Büros die Quelle der Verbindungen verbirgt, die er aus dem Internet an den
+Hub weiterleitet, sieht jeder Benutzer wie ein Benutzer im Büro aus. Die Benutzer außerhalb
+erreichen dann diesen Domänencontroller nicht.
 
 ### Der gesamte Verkehr über den Hub
 
-Ist `full_tunnel` eingeschaltet, erreichen die Benutzer das Internet über den Hub. Ihr Verkehr
-verlässt ihn mit der öffentlichen Adresse des Hub-Knotens. Beachten Sie:
+Ist `full_tunnel` eingeschaltet, erreichen die Benutzer das Internet über den Hub, mit der
+öffentlichen Adresse des Hub-Knotens. Beachten Sie:
 
-- Eine Änderung dieser Einstellung schließt jede VPN-Sitzung einmal. Ändern Sie sie, wenn
-  niemand verbunden ist.
-  - Der Befehl `openvpn` verbindet sich von selbst wieder, außer auf einem Linux-System mit
-    ausgeschaltetem IPv6: Er bricht mit `Linux can't add IPv6 to interface tun0` ab, bis der
-    Benutzer die Option aus dem [Benutzerhandbuch](user-guide.md) hinzufügt.
-  - NetworkManager verbindet sich ohne seine Tunnelrouten neu. Er zeigt sich weiterhin als
-    verbunden, und der gesamte Verkehr verlässt das Gerät außerhalb des VPN, bis der Benutzer
-    das VPN aus- und wieder einschaltet.
-  - Dasselbe wird beim Update auf diese Version erwartet, auf einem Hub, bei dem die
-    Einstellung bereits eingeschaltet ist. Nicht getestet.
 - Zum Internet hin wird kein Port gefiltert. Spam oder ein Angriff von einem infizierten Laptop
   geht mit der Adresse Ihres Knotens hinaus.
-- Die Benutzer erreichen die Knoten wie bisher. Das LAN hinter dem Hub-Knoten bleibt
-  geschlossen, außer Sie schalten `lan_access` mit seinen Netzwerken in `lan_networks` ein.
+- Das LAN hinter dem Hub-Knoten bleibt geschlossen, außer Sie
+  [öffnen es](#netzwerke-hinter-dem-hub).
 - Die Clients weisen IPv6 ab: Eine reine IPv6-Website öffnet sich nicht, eine Website mit
   beiden öffnet sich über IPv4.
 - Die DNS-Anfragen gehen an den Resolver des Hubs. Windows-Clients erhalten außerdem
   `block-outside-dns`. Der Befehl `openvpn` unter Linux benötigt eine zusätzliche Option, die
-  im Benutzerhandbuch steht.
-- Nicht getestet: Windows, macOS, Telefone. NetworkManager, IPv6 eingeschlossen, wurde nicht
-  auf einem echten Desktop getestet.
+  im [Benutzerhandbuch](user-guide.md#linux-mit-dem-befehl-openvpn) steht.
 
-Wenn Sie die Einstellung ein- oder ausschalten, teilen Sie den Benutzern mit:
+Eine Änderung dieser Einstellung schließt jede VPN-Sitzung einmal, nehmen Sie sie also vor,
+wenn niemand verbunden ist. Bitten Sie die Benutzer, jedes Mal Folgendes zu tun, wenn Sie die
+Einstellung ein- oder ausschalten:
 
-- Laden Sie ein neues Profil herunter. Bei eingeschalteter Einstellung enthält es `preresolve`,
-  so dass der Client nach einem langen Ausfall von selbst zurückkommt. Bei ausgeschalteter
-  Einstellung folgt der Client dem Hub, wenn sich dessen Adresse ändert.
-- Mit NetworkManager: Entfernen Sie `never-default`, wenn die Einstellung eingeschaltet ist,
-  und setzen Sie es wieder, wenn sie ausgeschaltet ist. Sonst verlässt der Verkehr das Gerät
-  außerhalb des VPN, oder das Internet geht verloren. Das Benutzerhandbuch nennt die Befehle.
-- Mit NetworkManager: Schalten Sie das VPN nach der Änderung aus und wieder ein.
+- Alle: ein neues Profil herunterladen. Bei eingeschalteter Einstellung kommt der Client dann
+  nach einem langen Ausfall von selbst zurück. Bei ausgeschalteter Einstellung folgt der Client
+  dem Hub, wenn sich dessen Adresse ändert.
+- Mit NetworkManager: `never-default` ändern, dann das VPN aus- und wieder einschalten. Bis
+  dahin zeigt sich das VPN als verbunden, aber der Verkehr verlässt das Gerät außerhalb des
+  VPN, oder das Internet geht verloren. Das
+  [Benutzerhandbuch](user-guide.md#linux-mit-networkmanager) nennt die Befehle.
+- Mit dem Befehl `openvpn`: Wenn die Einstellung eingeschaltet ist, die DNS-Option aus dem
+  Benutzerhandbuch hinzufügen. Der Befehl verbindet sich von selbst wieder. Auf einem
+  Linux-System mit ausgeschaltetem IPv6 bricht er mit `Linux can't add IPv6 to interface tun0`
+  ab, bis der Benutzer die Option aus dem
+  [Benutzerhandbuch](user-guide.md#linux-mit-dem-befehl-openvpn) hinzufügt.
 
-Die Seite Einstellungen zeigt einen Fehler an, wenn der Ausgang eingeschaltet ist, seine Regeln
-aber nicht geladen werden konnten. `get-configuration` gibt dann `exit_state` `closed` zurück:
-Die Benutzer erreichen die Knoten, aber nicht das Internet. Lesen Sie die Protokolle des
-Moduls, speichern Sie dann die Einstellungen erneut oder schalten Sie die Option aus. Die Werte
-sind `off`, `open`, `closed` und `unknown`, siehe [So funktioniert das
-Netzwerk](network.md#der-gesamte-verkehr-über-den-hub).
+`get-configuration` gibt `exit_state` zurück, gelesen aus den geladenen Regeln:
+
+| `exit_state` | Bedeutung |
+| --- | --- |
+| `off` | `full_tunnel` ist ausgeschaltet, oder die Instanz ist ein Knoten eines Hubs |
+| `open` | die Benutzer erreichen das Internet über den Hub |
+| `closed` | der Hub konnte seine Regeln nicht laden. Die Benutzer erreichen die Knoten, aber nicht das Internet |
+| `unknown` | der Server ist gestoppt, oder seine Regeln sind noch nicht geladen |
+
+Bei `closed` zeigt die Seite Einstellungen einen Fehler an. Lesen Sie die Protokolle des
+Moduls, speichern Sie dann die Einstellungen erneut oder schalten Sie die Option aus.
 
 ### Netzwerke hinter dem Hub
 
-Schalten Sie `lan_access` ein und tragen Sie in `lan_networks` die Netzwerke des Hub-Knotens
-ein, die die Benutzer erreichen dürfen, zum Beispiel einen Drucker oder ein NAS. Das
-funktioniert mit ein- oder ausgeschaltetem `full_tunnel` und auf einer zweiten Netzwerkkarte
-des Knotens. Wenn Sie nur den Internetausgang wollen, lassen Sie den Zugang ausgeschaltet.
+Schalten Sie `lan_access` ein und tragen Sie in `lan_networks` die Netzwerke ein, die die
+Benutzer erreichen dürfen, zum Beispiel das eines Druckers oder eines NAS. Das funktioniert mit
+ein- oder ausgeschaltetem `full_tunnel` und auf einer zweiten Netzwerkkarte des Knotens. Der
+Internetausgang benötigt es nicht.
 
-Bei ausgeschaltetem Zugang arbeitet der Hub wie mit einer leeren Liste: keine Route, keine
-Regel. Die Liste bleibt erhalten und kommt zurück, wenn der Zugang wieder eingeschaltet wird.
-Der Zugang ist nur mit einer Liste eingeschaltet: `true` mit einer leeren Liste, oder ohne
-gespeicherte Liste, schlägt mit `lan_networks_required` fehl.
+Bevor Sie die Liste füllen, aktualisieren Sie die Instanz jedes Knotens dieses Hubs. Jeder
+Knoten veröffentlicht die Adressen seiner Maschine, damit der Hub sie abweisen kann. Solange
+ein Knoten sie nicht veröffentlicht hat, bleibt das LAN für alle geschlossen. Der
+Internetausgang und die Knoten bleiben offen.
 
-Eine Anfrage ohne `lan_access` behält den gespeicherten Wert. Sie öffnet nie einen Zugang, der
-ausgeschaltet wurde, auch wenn sie eine Liste sendet: Die Liste wird gespeichert und bleibt
-geschlossen. Senden Sie `lan_access: true`, um ihn zu öffnen. Eine Anfrage mit
-`lan_networks: []` und ohne `lan_access` schließt das LAN wie bisher. Vor dieser Einstellung
-war ein Hub mit einer Liste offen: Nach dem Update ist die Einstellung eingeschaltet, und bei
-einem Hub ohne Liste ist sie ausgeschaltet. Es ist nichts zu tun.
+Wählen Sie die Netzwerke:
 
-Unter der Liste zeigt die Seite Einstellungen für jedes private Netzwerk der Karten des
-Hub-Knotens eine Schaltfläche an, solange die Liste es noch nicht enthält. Ein Klick fügt es
-der Liste hinzu. Nichts wird gespeichert, bis Sie speichern. Auf einem gemieteten Server kann
-dieses Netzwerk dem Anbieter und anderen Kunden gehören: Fügen Sie es nur hinzu, wenn Ihre
-eigenen Geräte darin sind. Ein Knoten in einem Container hat keine eigene Karte und erhält
-daher keine Schaltfläche: Geben Sie das Netzwerk ein.
+- Führen Sie die kleinsten Netzwerke auf, die Sie benötigen, bis hin zu einer einzelnen
+  Adresse. Der Router eines aufgeführten Netzwerks ist ebenfalls erreichbar, samt seiner
+  Administrationsseite.
+- Ein Benutzer, dessen Heimnetz dieselben Adressen wie ein aufgeführtes Netzwerk verwendet,
+  erreicht nur eines von beiden. Wählen Sie besser ein Büronetzwerk, das zu Hause selten
+  verwendet wird, nicht `192.168.0.0/24` oder `192.168.1.0/24`.
+- Unter der Liste zeigt die Seite Einstellungen für jedes private Netzwerk der Karten des
+  Hub-Knotens, das noch nicht aufgeführt ist, eine Schaltfläche an. Ein Klick fügt es hinzu,
+  und nichts wird gespeichert, bis Sie speichern. Ein Knoten in einem Container hat keine
+  eigene Karte und erhält daher keine Schaltfläche: Geben Sie das Netzwerk ein.
+- Auf einem gemieteten Server kann das Netzwerk einer Schaltfläche dem Anbieter und anderen
+  Kunden gehören. Fügen Sie es nur hinzu, wenn Ihre eigenen Geräte darin sind.
 
-Um zu einer älteren Version des Moduls zurückzukehren, leeren Sie zuerst die Liste. Eine ältere
-Version kennt die Zugangseinstellung nicht und öffnet daher eine behaltene Liste.
+Was die Benutzer erreichen:
 
 - Die Geräte sehen die Adresse des Hub-Knotens, nicht die VPN-Adresse des Benutzers. Sie können
   die Benutzer nicht unterscheiden.
 - Der Hub-Knoten und jeder Knoten dieses Hubs bleiben über das LAN geschlossen, auf jedem Port.
-  Die Benutzer erreichen sie weiterhin wie bisher über das VPN. Eine Adresse, die einem Knoten
-  später hinzugefügt wird, wird erst abgewiesen, nachdem die VPN-Unit dieses Knotens neu
-  gestartet wurde oder nachdem der Knoten oder der Hub gespeichert wurde.
+  Die Benutzer erreichen sie über das VPN. Eine Adresse, die einem Knoten später hinzugefügt
+  wird, wird erst abgewiesen, nachdem die VPN-Unit dieses Knotens neu gestartet wurde oder
+  nachdem der Knoten oder der Hub gespeichert wurde.
 - Ein Cluster-Knoten, der kein Knoten dieses Hubs ist, wird wie jeder Computer des LAN
   erreicht, SSH eingeschlossen. Machen Sie ihn zu einem Knoten dieses Hubs, oder lassen Sie
   sein Netzwerk aus der Liste heraus.
-- Der Router eines aufgeführten Netzwerks ist ebenfalls erreichbar, samt seiner
-  Administrationsseite.
-- Führen Sie die kleinsten Netzwerke auf, die Sie benötigen, bis hin zu einer einzelnen
-  Adresse.
-- Ein Benutzer, dessen Heimnetz dieselben Adressen wie ein aufgeführtes Netzwerk verwendet,
-  erreicht nur eines von beiden. Wählen Sie besser ein Büronetzwerk, das zu Hause selten
-  verwendet wird, nicht `192.168.0.0/24` oder `192.168.1.0/24`.
-- Ein Benutzer im Büro, in einem aufgeführten Netzwerk, erhält keine Route zu diesem Netzwerk:
-  Der Computer erreicht es direkt. Dasselbe gilt für einen Benutzer in einem anderen privaten
+- Ein Benutzer im Büro, in einem aufgeführten Netzwerk, erhält keine Route dorthin: Der
+  Computer erreicht es direkt. Dasselbe gilt für einen Benutzer in einem anderen privaten
   Netzwerk des Büros, wenn die Serveradresse in einem aufgeführten Netzwerk liegt. Die
-  Protokolle des Moduls nennen das Konto und die ausgelassene Route.
-- Wenn der Router des Büros die Quelle der Verbindungen verbirgt, die er aus dem Internet an
-  den Hub weiterleitet, sieht jeder Benutzer wie ein Benutzer im Büro aus und erhält keine
-  Route zu diesem Netzwerk.
+  Protokolle des Moduls nennen das Konto und die ausgelassene Route. Wenn der Router des Büros
+  die Quelle der Verbindungen verbirgt, die er aus dem Internet an den Hub weiterleitet, sieht
+  jeder Benutzer wie ein Benutzer im Büro aus und erhält keine Route zu diesem Netzwerk.
 - Ein LAN-Name funktioniert nur, wenn der Hub-Knoten ihn auflöst. Ist `full_tunnel`
   ausgeschaltet, senden die Benutzer nur die Domänen der Apps an den Hub: Ein LAN-Name unter
   der übergeordneten Domäne des Knotens funktioniert, ein Name wie `printer.lan` nicht.
   Verwenden Sie die IP-Adresse. Ist `full_tunnel` eingeschaltet, funktioniert jeder Name, den
   der Knoten auflöst.
 
-Bei einer Änderung der Liste bleiben die Benutzer verbunden. Ein entferntes Netzwerk wird
-sofort geschlossen, offene Verbindungen eingeschlossen: Der Hub nimmt eine Antwort nur aus
-einem Netzwerk an, das jetzt offen ist, so dass auch ein Gerät, das weiter sendet, etwa eine
-Kamera, die Benutzer nicht mehr erreicht. Ein neues Netzwerk kommt bei der nächsten Verbindung
-jedes Benutzers. Bitten Sie die NetworkManager-Benutzer, das VPN nach einer Änderung aus- und
-wieder einzuschalten: Sonst verlieren sie bei der nächsten automatischen erneuten Verbindung
-ihre VPN-Routen, und ihr Verkehr verlässt das Gerät außerhalb des VPN. Der Befehl `openvpn`
-benötigt nichts.
+Wenn Sie die Liste ändern, bleiben die Benutzer verbunden:
 
-Ein Speichern schlägt fehl, wenn der Hub seine Regeln nicht neu laden kann. Die alten Regeln
-können dann noch geladen sein, so dass ein entferntes Netzwerk noch offen sein kann. Das
-Protokoll sagt, was geladen ist, wenn der Hub es lesen kann, und `lan_state` und `exit_state`
-zeigen es: `open` bei ausgeschaltetem Zugang oder leerer Liste, oder bei ausgeschaltetem
-`full_tunnel`, bedeutet, dass die alten Regeln es noch annehmen. Lesen Sie die Protokolle des
-Moduls und speichern Sie dann erneut.
+- Ein entferntes Netzwerk wird sofort geschlossen, offene Verbindungen eingeschlossen, auch für
+  ein Gerät, das weiter sendet, etwa eine Kamera.
+- Ein neues Netzwerk kommt bei der nächsten Verbindung jedes Benutzers.
+- Bitten Sie die NetworkManager-Benutzer, das VPN aus- und wieder einzuschalten. Sonst
+  verlieren sie bei der nächsten automatischen erneuten Verbindung ihre VPN-Routen, und ihr
+  Verkehr verlässt das Gerät außerhalb des VPN. Der Befehl `openvpn` benötigt nichts.
 
-Bevor Sie die Liste füllen, aktualisieren Sie die Instanz jedes Knotens dieses Hubs. Ein Knoten
-veröffentlicht die Adressen seiner Maschine, damit der Hub sie abweisen kann. Solange ein
-Knoten sie nicht veröffentlicht hat, bleibt das LAN für alle geschlossen. Der Internetausgang
-und die Knoten bleiben offen.
+Wenn Sie den Zugang ausschalten, hat der Hub keine Route und keine Regel für das LAN und behält
+die Liste für das nächste Mal. Über die Befehlszeile:
+
+- `lan_access: true` benötigt eine Liste, gesendet oder gespeichert, sonst schlägt es mit
+  `lan_networks_required` fehl.
+- Eine Liste, die ohne `lan_access` gesendet wird, wird nur gespeichert, wenn der Zugang mit
+  `lan_access: false` ausgeschaltet wurde. In allen anderen Fällen öffnet sie das LAN sofort, auch
+  bei einem Hub, der nie eine Liste hatte. Senden Sie `lan_access: false` mit der Liste, damit es
+  geschlossen bleibt.
+- `lan_networks: []` ohne `lan_access` schließt das LAN, schaltet den Zugang aber nicht aus: Die
+  nächste Liste öffnet es wieder.
+
+Das Update, das `lan_access` eingeführt hat, schaltet es bei einem Hub ein, der bereits eine
+Liste hatte. Bevor Sie zu einer Version ohne diese Einstellung zurückkehren, leeren Sie die
+Liste: Diese Version öffnet eine behaltene Liste.
+
+#### Zustand des LAN
+
+`get-configuration` gibt zurück:
+
+- `lan_access`: true, wenn der Zugang eingeschaltet und die Liste nicht leer ist.
+- `lan_networks`: die gespeicherte Liste, auch bei ausgeschaltetem Zugang. Sie sagt nicht, dass
+  das LAN offen ist.
+- `node_networks`: die Netzwerke der Schaltflächen.
+- `lan_state`: aus den geladenen Regeln gelesen, siehe unten.
+- `lan_blocked_by`: die Knoten, die ihre Adressen nicht veröffentlicht haben. Leer, wenn der
+  Zugang ausgeschaltet oder die Liste leer ist.
+
+| `lan_state` | Bedeutung | Was tun |
+| --- | --- | --- |
+| `off` | der Zugang ist ausgeschaltet oder die Liste ist leer, und keine Regel nimmt ein Netzwerk an, oder die Instanz ist ein Knoten eines Hubs | nichts |
+| `open` | die Regeln nehmen die aufgeführten Netzwerke an | nichts. Bei ausgeschaltetem Zugang oder leerer Liste hat ein fehlgeschlagenes Speichern die alten Regeln geladen gelassen: erneut speichern |
+| `closed` | der Hub konnte seine Regeln nicht laden, oder `lan_blocked_by` nennt einen Knoten. Die Benutzer erreichen die Knoten, aber nicht das LAN | die Protokolle des Moduls lesen. Die Instanz jedes genannten Knotens aktualisieren, oder ihn aus dem Hub entfernen, wenn er ihn verlassen hat. Dann die Einstellungen des Hubs erneut speichern |
+| `unknown` | der Server ist gestoppt, oder seine Regeln sind noch nicht geladen | den Server starten oder warten |
+
+Ein Speichern schlägt fehl, wenn der Hub seine Regeln nicht neu laden kann. Die alten Regeln können
+dann noch geladen sein, so dass ein entferntes Netzwerk noch offen sein kann. Das Protokoll sagt,
+was geladen ist, wenn der Hub es lesen kann, und ebenso `lan_state` und `exit_state`: `exit_state`
+ist bei ausgeschaltetem `full_tunnel` `open`, wenn die alten Regeln noch geladen sind. Lesen Sie die
+Protokolle des Moduls und speichern Sie dann erneut.
 
 Ein Knoten sendet seine Adressen an den Leader-Knoten. Ist der Leader ausgeschaltet, behält der
-Hub bei einem Knoten, der eine neue Adresse erhält, die alte, so dass die neue Adresse über das
-LAN antwortet. Speichern Sie nach einem Ausfall des Leaders die Einstellungen des Hubs, wenn
-ein Knoten in der Zwischenzeit seine Adresse geändert hat.
-
-`get-configuration` gibt `lan_access` zurück, true, wenn der Zugang eingeschaltet und die Liste
-nicht leer ist. `lan_networks` ist die gespeicherte Liste, auch bei ausgeschaltetem Zugang: Sie
-allein sagt nicht, dass das LAN offen ist. Lesen Sie `lan_access`, oder `lan_state` für die
-geladenen Regeln. `node_networks` liefert die Netzwerke der Schaltflächen.
-
-`lan_state` wird aus den geladenen Regeln gelesen:
-
-- `off`: Der Zugang ist ausgeschaltet oder die Liste ist leer, und keine Regel nimmt ein
-  Netzwerk an, oder die Instanz ist ein Knoten eines Hubs. Bei ausgeschaltetem Zugang zählen
-  die Knoten nicht, die ihre Adressen nicht veröffentlicht haben.
-- `open`: Die Regeln nehmen die aufgeführten Netzwerke an. Bei ausgeschaltetem Zugang oder
-  leerer Liste hat ein fehlgeschlagenes Speichern die alten Regeln geladen gelassen: Speichern
-  Sie erneut.
-- `closed`: Der Hub konnte seine Regeln nicht laden, oder ein Knoten aus `lan_blocked_by` hat
-  seine Adressen nicht veröffentlicht. Die Benutzer erreichen die Knoten, aber nicht das LAN.
-  Lesen Sie die Protokolle des Moduls. Aktualisieren Sie für jeden genannten Knoten dessen
-  Instanz, oder entfernen Sie ihn aus dem Hub, wenn er ihn verlassen hat. Speichern Sie dann
-  die Einstellungen des Hubs erneut.
-- `unknown`: Der Server ist gestoppt, oder seine Regeln sind noch nicht geladen.
+Hub die alten Adressen eines Knotens, so dass eine neue über das LAN antwortet. Wenn ein Knoten
+während eines Ausfalls des Leaders seine Adresse geändert hat, speichern Sie danach die
+Einstellungen des Hubs.
 
 ### Gesperrte Einstellungen
 
@@ -444,9 +460,9 @@ Zertifikat passen.
 
 `list-accounts` gibt für jedes Konto den Zertifikatsstatus, den Authenticator-Status, den
 Sitzungszustand, die Deaktivierungsmarkierung sowie den Zeitpunkt der Erstellung und der
-letzten Anmeldung zurück. Außerdem gibt es `expires_at` zurück, leer ohne Enddatum, und
-`expired`, true, sobald der Hub-Knoten es überschritten hat. `allow_internet` und `allow_lan`
-sind die gespeicherten Rechte des Kontos, siehe unten.
+letzten Anmeldung zurück. Außerdem gibt es `expires_at` zurück, leer ohne Enddatum, `expired`,
+true, sobald der Hub-Knoten es überschritten hat, und die gespeicherten Rechte `allow_internet`
+und `allow_lan`.
 
 - `remove-account` widerruft das Zertifikat und schließt die Sitzung.
 - `disable-account` schließt die Sitzung und weist jede neue ab, in jedem Anmeldemodus. Das
@@ -454,28 +470,26 @@ sind die gespeicherten Rechte des Kontos, siehe unten.
   wiederherstellt. Ein deaktiviertes Konto kann keinen Authenticator erhalten, bestätigen oder
   zurücksetzen und sein Zertifikat nicht erneuern.
 - `renew-account` widerruft das Zertifikat, stellt ein neues aus und schließt die Sitzung. Der
-  Authenticator und der Anmeldeverlauf bleiben erhalten. Das bereits versendete Profil
-  funktioniert nicht mehr, senden Sie also das neue. Verwenden Sie dies, wenn ein Laptop
-  verloren gegangen ist, das Konto aber bleiben muss.
+  Authenticator und der Anmeldeverlauf bleiben erhalten. Das alte Profil funktioniert nicht
+  mehr, senden Sie also das neue. Verwenden Sie dies, wenn ein Laptop verloren gegangen ist,
+  das Konto aber bleiben muss.
 - `kill-session` schließt die offene Sitzung und weist den Client an, sich zu beenden, statt
   sich neu zu verbinden. Das Sitzungstoken funktioniert ebenfalls nicht mehr, so dass der
   Benutzer Passwort und Code erneut eingibt. Es gibt `no_session` zurück, wenn das Konto nicht
   verbunden ist.
 
-Wenn die offene Sitzung nicht geschlossen werden kann, schlagen diese vier Aktionen fehl, damit
-Sie wissen, dass sie noch offen sein kann. `disable-account` und `renew-account` haben ihre
-Änderung gespeichert: Führen Sie `kill-session` aus, um es erneut zu versuchen.
-`remove-account` hat das Zertifikat widerrufen, behält aber das Konto: Führen Sie es erneut
-aus.
+Diese vier Aktionen schlagen fehl, wenn die offene Sitzung nicht geschlossen werden kann: Sie
+kann noch offen sein. `disable-account` und `renew-account` haben ihre Änderung gespeichert:
+Führen Sie `kill-session` aus, um es erneut zu versuchen. `remove-account` hat das Zertifikat
+widerrufen, behält aber das Konto: Führen Sie es erneut aus.
 
 Zertifikate und die Sperrliste sind 10 Jahre gültig, die CA 20 Jahre. Die Seite Status warnt 90
 Tage, bevor die CA abläuft.
 
 ### Enddatum
 
-Ein Konto kann ein Enddatum haben. Ab diesem Zeitpunkt wird das Konto in jedem Anmeldemodus
-abgewiesen, wie ein deaktiviertes Konto. Ohne Datum gibt es keine Begrenzung, und ältere Konten
-haben keines.
+Ab seinem Enddatum wird ein Konto in jedem Anmeldemodus abgewiesen, wie ein deaktiviertes
+Konto. Ohne Datum gibt es keine Begrenzung.
 
 ```sh
 api-cli run module/roadwarrior1/add-account --data '{"name": "john", "expires_at": "2027-01-01T00:00:00Z"}'
@@ -483,47 +497,43 @@ api-cli run module/roadwarrior1/set-account-expiry --data '{"name": "john", "exp
 api-cli run module/roadwarrior1/set-account-expiry --data '{"name": "john", "expires_at": ""}'
 ```
 
-- `expires_at` ist der erste Zeitpunkt der Abweisung, in UTC. Ab dieser Sekunde wird die
-  Anmeldung abgewiesen. Der Server liest die Uhr des Hub-Knotens.
+- `expires_at` ist die erste Sekunde der Abweisung, in UTC, nach der Uhr des Hub-Knotens.
 - Die Seite Konten fragt nach dem letzten Zugriffstag, in der Zeitzone des Browsers. Sie sendet
   die Mitternacht, die diesen Tag beendet.
 - `set-account-expiry` benötigt beide Felder. Ein leeres `expires_at` entfernt das Datum. Ein
-  fehlendes `expires_at` ist ein Fehler und ändert nichts.
-- Ein Wert, der kein Datum wie das obige ist, wird mit `invalid_expires_at` abgewiesen. Ein
-  Datum, das jetzt oder in der Vergangenheit liegt, wird mit `expires_at_past` abgewiesen. Das
-  Senden des bereits gespeicherten Datums bewirkt nichts, auch bei einem vergangenen.
-- Ein abgelaufenes Konto behält sein Zertifikat und sein Profil. Ein späteres Datum, oder kein
-  Datum, lässt dasselbe Profil wieder eine Verbindung herstellen. Sie können ein abgelaufenes
-  Konto weiterhin zuerst aktivieren, erneuern, für den Authenticator registrieren oder sein
-  Profil herunterladen.
+  fehlendes ist ein Fehler und ändert nichts.
+- Ein anderes Datumsformat wird mit `invalid_expires_at` abgewiesen, ein Datum, das jetzt oder
+  in der Vergangenheit liegt, mit `expires_at_past`. Das Senden des bereits gespeicherten
+  Datums bewirkt nichts, auch bei einem vergangenen, außer nach einer Sitzung, die nicht
+  geschlossen werden konnte, siehe unten.
+- Ein abgelaufenes Konto behält sein Zertifikat und sein Profil: Ein späteres Datum, oder kein
+  Datum, lässt dasselbe Profil wieder eine Verbindung herstellen. Solange es abgelaufen ist, können
+  Sie es weiterhin aktivieren oder erneuern, seinen Authenticator einrichten oder sein Profil
+  herunterladen.
 - `enable-account` ändert das Datum nicht. Ein deaktiviertes und abgelaufenes Konto wird als
   deaktiviert abgewiesen.
 
 Was mit einer offenen Sitzung geschieht:
 
-- Zum Enddatum schließt der Server die Sitzung. Der Client bemerkt es etwa eine Minute später,
-  versucht es erneut und wird abgewiesen. Während dieser Minute sieht er verbunden aus, aber
-  nichts wird übertragen.
-- Ein früheres Datum, oder ein erstmals gesetztes Datum, schließt die offene Sitzung sofort,
-  wie `disable-account`. Der Benutzer verbindet sich von Hand neu und erhält die neue Grenze.
-  Im Passwortmodus gibt der Benutzer das Passwort erneut ein.
+- Zum Enddatum schließt der Server die Sitzung. Der Client sieht noch etwa eine Minute
+  verbunden aus, aber nichts wird übertragen. Dann versucht er es erneut und wird abgewiesen.
+- Ein früheres Datum, oder ein erstmals gesetztes Datum, schließt die Sitzung sofort. Der
+  Benutzer verbindet sich von Hand neu, im Passwortmodus mit dem Passwort, und erhält die neue
+  Grenze.
 - Ein späteres Datum, oder kein Datum, behält die Sitzung. Sie wird dennoch zum alten Datum
   geschlossen, dann kommt der Client innerhalb von etwa einer Minute von selbst zurück.
-- Wenn die offene Sitzung nicht geschlossen werden kann, schlägt `set-account-expiry` fehl und
-  das Protokoll meldet es. Das Datum ist gespeichert, aber die Sitzung kann offen bleiben.
-  Senden Sie dasselbe Datum erneut: Dann versucht die Aktion noch einmal, die Sitzung zu
-  schließen. Ohne
-  einen solchen Fehlschlag bewirkt dasselbe Datum erneut nichts.
-- Ein Enddatum, das der Server nicht lesen kann, weist das Konto ab, mit `error` im
-  Anmeldeverlauf. Das passiert, wenn `expires_at` von Hand in `accounts.json` geändert wurde,
-  und dann zeigt `list-accounts` das Konto als abgelaufen an. Setzen Sie mit
-  `set-account-expiry` ein neues Datum.
+- Wenn die Sitzung nicht geschlossen werden kann, schlägt `set-account-expiry` fehl und das
+  Protokoll meldet es. Das Datum ist gespeichert, aber die Sitzung kann offen bleiben. Senden
+  Sie dasselbe Datum erneut, um es noch einmal zu versuchen.
+
+Ein von Hand in `accounts.json` geändertes Enddatum, das das Modul nicht lesen kann, weist das Konto
+ab, mit `account_expired` im Anmeldeverlauf. `list-accounts` zeigt es als abgelaufen an. Setzen Sie
+mit `set-account-expiry` ein neues Datum.
 
 ### Internet und lokales Netzwerk pro Konto
 
-Jedes Konto hat zwei Rechte. `allow_internet` erlaubt ihm, über den Hub ins Internet zu gehen.
-`allow_lan` erlaubt ihm, die Netzwerke hinter dem Hub zu erreichen. Beide sind bei einem neuen
-Konto eingeschaltet, und bei jedem Konto, das vor diesen Rechten angelegt wurde.
+`allow_internet` erlaubt einem Konto, über den Hub ins Internet zu gehen. `allow_lan` erlaubt
+ihm, die Netzwerke hinter dem Hub zu erreichen. Beide sind standardmäßig eingeschaltet.
 
 ```sh
 api-cli run module/roadwarrior1/add-account --data '{"name": "john", "allow_internet": false}'
@@ -534,29 +544,22 @@ api-cli run module/roadwarrior1/set-account-rights --data '{"name": "john", "all
 - `set-account-rights` benötigt die drei Felder. Ein fehlendes Feld ist ein Fehler und ändert
   nichts. Ein unbekanntes Konto schlägt mit `account_not_found` fehl.
 - Die Einstellungen des Hubs bleiben die Hauptschalter. Ein Recht gewährt nichts, solange
-  `full_tunnel` oder `lan_access` ausgeschaltet ist. Das Recht bleibt erhalten und wirkt, wenn
-  die Einstellung wieder eingeschaltet wird.
-- `list-accounts` gibt die gespeicherten Rechte zurück, unabhängig von den Einstellungen des
-  Hubs.
-- Ein anderer Wert als `true` oder `false`, von Hand in `accounts.json` geschrieben, erteilt
-  kein Recht. Das Modul protokolliert ihn. `set-account-rights` schreibt wieder einen sauberen
-  Wert.
+  `full_tunnel` oder `lan_access` ausgeschaltet ist, es bleibt aber erhalten für den Fall, dass
+  die Einstellung wieder eingeschaltet ist. `list-accounts` gibt in beiden Fällen die
+  gespeicherten Rechte zurück.
 
 Was eine Änderung bei einer offenen Sitzung bewirkt:
 
-- Ein entzogenes Recht schließt den Zugang sofort und schließt die Sitzung dieses Kontos. Die
-  anderen Benutzer bleiben verbunden. Der Benutzer verbindet sich von Hand neu. Im
-  Passwortmodus gibt der Benutzer das Passwort erneut ein. Das geschieht auch, wenn die
-  Einstellung des Hubs ausgeschaltet ist.
+- Ein entzogenes Recht schließt den Zugang und die Sitzung dieses Kontos sofort, auch wenn die
+  Einstellung des Hubs ausgeschaltet ist. Die anderen Benutzer bleiben verbunden. Der Benutzer
+  verbindet sich von Hand neu, im Passwortmodus mit dem Passwort.
 - Ein erteiltes Recht behält die Sitzung. Es wirkt bei der nächsten Verbindung: Der Benutzer
   schaltet das VPN aus und wieder ein.
 - Wenn die Sitzung nicht geschlossen werden kann, schlägt `set-account-rights` fehl und das
-  Protokoll meldet es. Die Rechte sind gespeichert. Senden Sie dieselben Werte erneut: Diesmal
-  wird die Sitzung geschlossen, wenn dem Konto das Recht noch fehlt. Ohne einen solchen
-  Fehlschlag schließen dieselben Werte erneut niemanden. Sie schreiben auch die Rechte für den
-  Server erneut.
-- Es funktioniert auch bei gestopptem oder noch startendem Server: Dann ist keine Sitzung
-  offen.
+  Protokoll meldet es. Die Rechte sind gespeichert. Senden Sie dieselben Werte erneut: Die
+  Sitzung wird geschlossen, wenn dem Konto das Recht noch fehlt. Ohne einen solchen Fehlschlag
+  schließen dieselben Werte niemanden und schreiben nur die Rechte für den Server erneut.
+- Es funktioniert auch bei gestopptem oder noch startendem Server.
 
 Was die Rechte nicht abdecken:
 
@@ -571,31 +574,34 @@ Was die Rechte nicht abdecken:
   Es gelangt nichts nach außen. Das
   [Benutzerhandbuch](user-guide.md#linux-mit-networkmanager) nennt die Option.
 
-Wenn der Hub die Rechte bei einer Anmeldung nicht lesen oder anwenden kann, erreicht das Konto
-nur die Knoten, und das Protokoll des Servers sagt warum. Wenn der Hub nicht feststellen kann,
-ob die VPN-Adresse noch ein Recht ihres letzten Benutzers hält, weist er die Anmeldung mit
-`error` im Anmeldeverlauf ab.
+Wenn bei einer Anmeldung oder in der Datei etwas nicht stimmt, erhält das Konto weniger
+Zugriff:
 
-Die Rechte stehen in `accounts.json`, so dass Backup, Wiederherstellung, Klonen und Verschieben
-sie behalten. Ein Downgrade auf eine Version ohne sie gibt jedem Konto beide Rechte zurück.
+- Wenn der Hub die Rechte bei einer Anmeldung nicht lesen oder anwenden kann, erreicht das
+  Konto nur die Knoten, und das Protokoll des Servers sagt warum.
+- Wenn der Hub nicht feststellen kann, ob die VPN-Adresse noch ein Recht ihres letzten Benutzers
+  hält, weist er die Anmeldung mit `error` im Anmeldeverlauf ab.
+- Ein anderer Wert als `true` oder `false`, von Hand in `accounts.json` geschrieben, erteilt
+  kein Recht, und das Modul protokolliert ihn. `set-account-rights` schreibt wieder einen
+  sauberen Wert.
+
+Ein Downgrade auf eine Version ohne die Rechte gibt jedem Konto beide zurück.
 
 ### Profil
 
 Auf der Seite Konten liefert **Profil herunterladen** die Datei `NAME@HOST.ovpn`.
-**ZIP-Archiv herunterladen** liefert eine Zip-Datei mit demselben Profil, den Schlüsseln als
-separate Dateien (`ca.crt`, `NAME.crt`, `NAME.key`, `tls-crypt.key`) und einem zweiten Profil,
+**ZIP-Archiv herunterladen** liefert dasselbe Profil, die Schlüssel als separate Dateien
+(`ca.crt`, `NAME.crt`, `NAME.key`, `tls-crypt.key`) und ein zweites Profil,
 `NAME@HOST-separate-files.ovpn`, das auf sie verweist. Verwenden Sie das Archiv für einen
 Client, der jede Datei einzeln verlangt, wie die Netzwerkeinstellungen von GNOME.
 
 Das Profil enthält die CA, das Client-Zertifikat und den Schlüssel sowie den
-tls-crypt-Schlüssel. Routen und DNS-Einstellungen sind nicht darin: Der Server überträgt sie
-bei jeder Verbindung. Im Passwortmodus fragt es nach dem Benutzernamen und dem Passwort. Der
-Authenticator-Code steht nicht im Profil: Der Server fragt danach, wenn das Konto einen
-Authenticator hat, so dass das Profil auch dann weiter funktioniert, wenn später ein
-Authenticator eingerichtet wird.
+tls-crypt-Schlüssel. Der Server überträgt die Routen und die DNS-Einstellungen bei jeder
+Verbindung und fragt nach dem Authenticator-Code, wenn das Konto einen Authenticator hat. So
+funktioniert das Profil auch dann weiter, wenn später ein Authenticator eingerichtet wird.
 
 Im Zertifikatsmodus gewährt das Profil allein den Zugriff. Senden Sie es über einen sicheren
-Kanal. Geben Sie dem Benutzer das [Benutzerhandbuch](user-guide.md) dazu.
+Kanal, zusammen mit dem [Benutzerhandbuch](user-guide.md).
 
 Über die Befehlszeile:
 
@@ -603,11 +609,11 @@ Kanal. Geben Sie dem Benutzer das [Benutzerhandbuch](user-guide.md) dazu.
 api-cli run module/roadwarrior1/download-client-config --data '{"name": "john"}'
 ```
 
-`download-client-config` und `enroll-totp` verschlüsseln ihre Ausgabe für den Browser, der
-einen `public_key` sendet, so wie es die Oberfläche tut. Der Core bewahrt die Ausgabe von Tasks
-einige Stunden in Redis auf, und dort landet nur Chiffretext. Ohne `public_key` ist die Ausgabe
-Klartext, und Redis repliziert sie auf jeden Knoten, mitsamt dem Client-Schlüssel oder dem
-TOTP-Geheimnis. Verwenden Sie diese Form nur zur Fehlersuche.
+`download-client-config`, `enroll-totp` und `get-login-history` verschlüsseln ihre Ausgabe, wenn
+sie einen `public_key` erhalten, so wie ihn die Oberfläche sendet. Ohne ihn ist die Ausgabe
+Klartext. Der Core bewahrt sie einige Stunden in Redis auf und repliziert sie auf jeden Knoten,
+mitsamt dem Client-Schlüssel, dem TOTP-Geheimnis oder dem Verlauf. Verwenden Sie diese Form nur
+zur Fehlersuche, als root.
 
 ## Authenticator (TOTP)
 
@@ -659,53 +665,42 @@ Die Seite Konten zeigt den Verlauf jedes Kontos mit einem Datumsfilter an und l�
 herunter, pro Konto oder für alle Konten.
 
 ```sh
-api-cli run module/roadwarrior1/get-login-history --data '{"name": "john"}'
 api-cli run module/roadwarrior1/get-login-history --data '{}'
-```
-
-Drei optionale Felder grenzen das Ergebnis ein und schützen es:
-
-- `from`: erste Sekunde des Zeitraums, in Sekunden seit 1970. Ein Ereignis zu diesem Zeitpunkt
-  wird zurückgegeben.
-- `to`: Ende des Zeitraums, in Sekunden seit 1970. Ein Ereignis zu diesem Zeitpunkt wird nicht
-  zurückgegeben.
-- `public_key`: RSA-OAEP-Schlüssel im Format SPKI, base64. Die Ausgabe ist dann nur `sealed`,
-  mit `encoding` auf `gzip` gesetzt: Der Verlauf wird mit gzip komprimiert und dann
-  verschlüsselt. Darin ist weder ein Name noch eine Adresse lesbar.
-
-```sh
+api-cli run module/roadwarrior1/get-login-history --data '{"name": "john"}'
 api-cli run module/roadwarrior1/get-login-history --data '{"name": "john", "from": 1767225600, "to": 1769904000}'
 ```
 
-Er gibt die Anmeldungen, die Abmeldungen und die abgewiesenen Versuche zurück, die neuesten
-zuerst. Eine Abmeldung enthält die Sitzungsdauer und das Datenvolumen. Eine Abweisung enthält
-einen Grund: `wrong_password`, `wrong_code`, `challenge_expired`, `code_reused`,
-`account_disabled`, `account_expired`, `totp_not_enrolled`, `certificate_mismatch` oder
-`error`.
+Der Befehl gibt die Anmeldungen, die Abmeldungen und die abgewiesenen Versuche zurück, die neuesten
+zuerst. Eine Abmeldung enthält die Sitzungsdauer und das Datenvolumen. Eine Abweisung enthält einen
+Grund: `wrong_password`, `wrong_code`, `challenge_expired`, `code_reused`, `account_disabled`,
+`account_expired`, `totp_not_enrolled`, `certificate_mismatch` oder `error`.
 
-Diese Fehler beenden die Aktion: `invalid_period`, wenn `from` nicht kleiner als `to` ist,
-`invalid_public_key` bei einem Schlüssel, der kein RSA-Schlüssel mit 2048 Bit oder mehr ist,
-`server_not_running` mit einem Schlüssel bei gestopptem Server, und `history_too_large`, wenn
-das versiegelte Ergebnis über 7,5 MB gzip liegt. Nichts wird stillschweigend abgeschnitten:
-Wählen Sie einen kürzeren Zeitraum. Ein fehlgeschlagenes Lesen des Verlaufs lässt die Aktion
-ebenfalls fehlschlagen. Ohne Schlüssel liefert ein gestoppter Server eine leere Liste.
+Drei optionale Felder:
 
-Ohne `public_key` bleibt der Verlauf im Klartext stundenlang in Redis, verwenden Sie diese Form
-daher nur zur Fehlersuche als root.
+- `from` und `to`: der Zeitraum, in Sekunden seit 1970. Ein Ereignis zum Zeitpunkt `from` wird
+  zurückgegeben, ein Ereignis zum Zeitpunkt `to` nicht.
+- `public_key`: RSA-OAEP-Schlüssel im Format SPKI, base64. Die Ausgabe ist dann nur `sealed`,
+  mit `encoding` auf `gzip` gesetzt: Der Verlauf wird mit gzip komprimiert und dann
+  verschlüsselt. [Profil](#profil) erklärt, warum man ihn verwendet.
 
-Der Verlauf bewahrt die Ereignisse eines Jahres auf. Eine stark genutzte Instanz bewahrt
-weniger auf: Wenn die Datei 32 MB überschreitet, bleiben nur die letzten 100000 Ereignisse.
+| Fehler | Bedeutung |
+| --- | --- |
+| `invalid_period` | `from` ist nicht kleiner als `to` |
+| `invalid_public_key` | kein RSA-Schlüssel mit 2048 Bit oder mehr |
+| `server_not_running` | ein Schlüssel wurde bei gestopptem Server gesendet. Ohne Schlüssel ist die Liste leer |
+| `history_too_large` | das versiegelte Ergebnis liegt über 7,5 MB gzip: wählen Sie einen kürzeren Zeitraum |
 
-Die Schaltfläche **Anmeldeverlauf herunterladen** der Seite Konten öffnet ein Fenster zur Wahl
-des Zeitraums. Es beginnt mit den letzten 30 Tagen, heute eingeschlossen, und nichts wird
-heruntergeladen, bis Sie auf **JSON herunterladen** klicken. Beide Tage sind vollständig
-eingeschlossen, in der Zeitzone des Browsers. Leeren Sie ein Datum, um diese Seite offen zu
-lassen. Sind beide Daten leer, erhalten Sie alles, was der Server aufbewahrt: höchstens ein
-Jahr, und weniger auf einem stark genutzten Server. Ist das Ergebnis zu groß, zeigt das Fenster
-eine Meldung neben den Daten an: Wählen Sie einen kürzeren Zeitraum und versuchen Sie es
-erneut. Der Download ist auf die gleiche Weise verschlüsselt, und die JSON-Datei ändert sich
-nicht. Das Fenster eines einzelnen Kontos hat seinen eigenen Datumsfilter und ändert sich
-nicht.
+Nichts wird stillschweigend abgeschnitten: Ein fehlgeschlagenes Lesen des Verlaufs lässt die
+Aktion ebenfalls fehlschlagen.
+
+Der Server bewahrt die Ereignisse eines Jahres auf. Auf einer stark genutzten Instanz bleiben,
+wenn die Datei 32 MB überschreitet, nur die letzten 100000 Ereignisse.
+
+Die Schaltfläche **Anmeldeverlauf herunterladen** der Seite Konten öffnet ein Fenster zur Wahl des
+Zeitraums, standardmäßig die letzten 30 Tage, heute eingeschlossen. Beide Tage sind vollständig
+eingeschlossen, in der Zeitzone des Browsers. Leeren Sie ein Datum, um den Zeitraum in dieser
+Richtung offen zu lassen. Ist das Ergebnis zu groß, wählen Sie einen kürzeren Zeitraum. Der Download
+ist für den Browser verschlüsselt, und die JSON-Datei ist Klartext.
 
 ### Adressen sperren, die Passwörter erraten
 
@@ -721,9 +716,9 @@ journalctl -t ovpn-server -g "TLS Auth Error: ovpn-auth"
 ```
 
 Die Collection zählt auch die Pakete, die ohne den Schlüssel des Servers gesendet werden,
-`tls-crypt unwrapping failed`. Ihre Quelladresse kann gefälscht sein, fügen Sie daher Ihre
-festen Adressen der Allowlist von CrowdSec hinzu. Die Benutzer hinter einer öffentlichen
-Adresse teilen sich dieselbe Sperre.
+`tls-crypt unwrapping failed`. Deren Quelladresse kann gefälscht sein, fügen Sie daher Ihre festen Adressen der
+Allowlist von CrowdSec hinzu. Die Benutzer hinter einer öffentlichen Adresse teilen sich dieselbe
+Sperre.
 
 ## Sitzungen
 
@@ -738,12 +733,12 @@ Der Hub betreibt einen Resolver auf der ersten Adresse des VPN-Netzwerks, zum Be
 dieses Knotens im VPN. Den Samba-Realm jedes freigegebenen Domänencontrollers leitet er an
 diesen Controller weiter. Andere Namen gehen an den Resolver des Hub-Knotens.
 
-Der Host des VPN-Servers wird nie über das VPN beantwortet, so dass sich ein Client immer neu
-verbinden kann, außer wenn `full_tunnel` eingeschaltet ist: Dann fragt der Client jeden Namen
-über das VPN ab. Ein bei eingeschaltetem `full_tunnel` erstelltes Profil löst den Host auf,
-bevor es sich verbindet, und benötigt daher den VPN-Resolver nicht, um zurückzukommen.
-Verwenden Sie dafür einen eigenen Namen, zum Beispiel `vpn.example.org`. Ist es der FQDN des
-Knotens, bleibt cluster-admin unter diesem Namen außerhalb des Tunnels.
+Verwenden Sie einen eigenen Namen für den VPN-Server, zum Beispiel `vpn.example.org`. Ist
+`full_tunnel` ausgeschaltet, wird dieser Name nie über das VPN aufgelöst, so dass sich ein
+Client immer neu verbinden kann. Ist es der FQDN des Knotens, bleibt cluster-admin unter diesem
+Namen außerhalb des Tunnels. Ist `full_tunnel` eingeschaltet, fragt der Client jeden Namen über
+das VPN ab, und ein mit dieser Einstellung erstelltes Profil löst den Servernamen auf, bevor es
+sich verbindet.
 
 Split-DNS benötigt einen Client mit OpenVPN 2.6 oder neuer. Der Server läuft mit OpenVPN 2.7.
 Ältere Clients verbinden sich weiterhin, verwenden den VPN-Resolver aber möglicherweise nicht.
@@ -780,26 +775,33 @@ eingeschlossen, und der Realm wird über den Tunnel aufgelöst.
 
 Ein Computer, der bereits der Domäne beigetreten ist, öffnet die Sitzung mit seinen
 zwischengespeicherten Anmeldedaten, dann verbindet der Benutzer das VPN. Kerberos, die
-Freigaben und die Gruppenrichtlinien funktionieren von dort aus.
+Freigaben und die Gruppenrichtlinien funktionieren von dort aus, die Richtlinien bei ihrer
+nächsten Aktualisierung.
 
 Eine Netzwerkanmeldung vor der Sitzung, für einen neuen Benutzer oder ein abgelaufenes
 Passwort, erfordert, dass das VPN steht, bevor Windows nach dem Passwort fragt. Nur der Modus
-`certificate` erlaubt das, mit dem vom OpenVPN-Dienst gestarteten Profil. Der Beitritt eines
-Computers zur Domäne über das VPN ist nicht getestet.
+`certificate` erlaubt das, mit dem vom OpenVPN-Dienst gestarteten Profil: Für das VPN gibt es
+keine Passwort- oder TOTP-Prüfung.
 
 ## Backup, Wiederherstellung, Klonen und Verschieben
 
-Das Backup enthält die Einstellungen, die PKI mit der Sperrliste, die Konten mit ihrem Enddatum
-und ihren Rechten, die Authenticator-Geheimnisse, die verwendeten Codes, den Anmeldeverlauf und
-die VPN-Adresse jedes Kontos. Ein Knoten eines Hubs behält außerdem seinen Verbindungsschlüssel
-und sein Zertifikat. Der Zugang zu den Netzwerken hinter dem Hub und seine Liste bleiben
-erhalten, ein- oder ausgeschaltet.
+Das Backup enthält:
+
+- die Einstellungen, mit dem Zugang zu den Netzwerken hinter dem Hub und seiner Liste, ein-
+  oder ausgeschaltet
+- die PKI mit der Sperrliste
+- die Konten mit ihrem Enddatum, ihren Rechten, dem Authenticator-Geheimnis, den verwendeten
+  Codes und der VPN-Adresse
+- den Anmeldeverlauf
+- auf einem Knoten eines Hubs seinen Verbindungsschlüssel und sein Zertifikat
 
 Eine Wiederherstellung, ein Klonen oder ein Verschieben führt `configure-module` erneut mit den
-gespeicherten Einstellungen aus. Dabei werden das tun-Gerät, die Firewall-Zone und, bei einem
-Hub, der öffentliche Port auf dem Zielknoten angelegt. Die CA ist dieselbe, so dass die bereits
-versendeten Profile gültig bleiben. Sie zeigen auf den alten Host, bis der Hostname auf den
-neuen Knoten zeigt.
+gespeicherten Einstellungen aus. Dabei werden das tun-Gerät, die Firewall-Zone und, bei einem Hub,
+der öffentliche Port auf dem Zielknoten angelegt. Die CA ist dieselbe, so dass die bereits
+versendeten Profile gültig bleiben. Sie funktionieren wieder, sobald der Hostname auf den neuen
+Knoten zeigt. Wenn der Host eine IP-Adresse ist, die nicht zum neuen Knoten führt, entfernen Sie die
+Konten, ändern Sie den Host und legen Sie die Konten dann neu an: Der Host ist
+[gesperrt](#gesperrte-einstellungen), solange Konten vorhanden sind.
 
 Auf demselben Knoten wie die ursprüngliche Instanz kann die Kopie nicht denselben Port und
 dasselbe Netzwerk belegen. Sie bleibt gestoppt und protokolliert den Konflikt. Wird das
@@ -807,9 +809,10 @@ Original entfernt, startet die Kopie von selbst: Eine Wiederherstellung oder ein
 mit "replace" endet so. Entfernen Sie nach einem einfachen Klonen das Original oder ändern Sie
 die Einstellungen der Kopie.
 
-Ein Klon eines Knotens eines Hubs verwendet den Beitritt seines Originals nicht wieder: Lassen
-Sie ihn erneut beitreten. Ein Knoten, der vor seinem Hub wiederhergestellt wird, bleibt
-gestoppt und startet, wenn der Hub konfiguriert ist.
+Ein Klon eines Knotens eines Hubs verwendet den Beitritt seines Originals nicht wieder: Lassen Sie
+ihn erneut beitreten. Nach dem Klonen eines Hubs bleiben die Knoten beim Original: Lassen Sie sie
+dem Klon beitreten, wenn Sie sie dort haben möchten. Ein Knoten, der vor seinem Hub
+wiederhergestellt wird, bleibt gestoppt und startet, wenn der Hub konfiguriert ist.
 
 ## Deinstallation
 
@@ -827,6 +830,14 @@ Ein Benutzer kann sich nicht verbinden:
   öffentlichen Adresse aufgelöst wird.
 - Lesen Sie den Abweisungsgrund im Anmeldeverlauf des Kontos.
 - Lesen Sie die Protokolle des Moduls in der NS8-Oberfläche.
+- `TLS handshake failed` in der App: Das Netzwerk blockiert möglicherweise das VPN, oder die
+  App ist zu alt für **Post-Quantum-Schlüsselaustausch verlangen**.
+  [Dieser Abschnitt](#den-post-quantum-schlüsselaustausch-verlangen) nennt den Befehl, der die
+  abgewiesenen Apps zeigt. Wenn die App dort erscheint, aktualisiert der Benutzer sie, oder Sie
+  schalten den Schalter aus. Sonst prüfen Sie zuerst das Netzwerk und den Server.
+- `Linux can't add IPv6 to interface tun0` mit dem Befehl `openvpn`: IPv6 ist auf diesem System
+  ausgeschaltet und `full_tunnel` ist eingeschaltet. Der Benutzer fügt die Option aus dem
+  [Benutzerhandbuch](user-guide.md#linux-mit-dem-befehl-openvpn) hinzu.
 
 Ein Benutzer verbindet sich, kann aber keine App öffnen:
 
@@ -837,27 +848,15 @@ Ein Benutzer verbindet sich, kann aber keine App öffnen:
   es eingeschaltet ist.
 - Prüfen Sie, dass die Route der App das VPN-Netzwerk oder alle zulässt.
 
-Ein Benutzer bleibt nach einer Änderung von `full_tunnel` verbunden, das Web funktioniert, aber
-die Firmen-Apps nicht: Unter Linux mit NetworkManager hat das VPN seine Routen verloren, und
-der Verkehr verlässt das Gerät außerhalb des VPN. Schalten Sie es aus und wieder ein. Ein
-Neustart des Hubs bewirkt dasselbe nur, wenn das Konto eine andere VPN-Adresse erhält, was
-selten ist: siehe [Stabile VPN-Adressen](network.md#stabile-vpn-adressen).
+Ein NetworkManager-Benutzer bleibt verbunden, aber etwas funktioniert nicht. Der Benutzer
+schaltet das VPN in beiden Fällen aus und wieder ein:
 
-Ein Benutzer bleibt nach einem langen Ausfall des Hubs verbunden, und nichts funktioniert,
-nicht einmal das Web: Unter Linux mit NetworkManager und einem Hostnamen im Profil hängt das
-VPN fest. Schalten Sie es aus und wieder ein.
-
-Ein Linux-Benutzer des Befehls `openvpn` kann sich nach dem Einschalten von `full_tunnel` nicht
-verbinden, mit `Linux can't add IPv6 to interface tun0`: IPv6 ist auf diesem System
-ausgeschaltet. Der Benutzer fügt die Option aus dem
-[Benutzerhandbuch](user-guide.md#linux-mit-dem-befehl-openvpn) hinzu.
-
-Ein Benutzer kann sich nach dem Einschalten von **Post-Quantum-Schlüsselaustausch verlangen**
-nicht verbinden, mit `TLS handshake failed` in der App: Die App kann zu alt sein, oder das
-Netzwerk blockiert das VPN. Das Journal des Hubs enthält bei einer zu alten App
-`no suitable key share` oder `no shared cipher`. Dann aktualisiert der Benutzer die App, oder
-Sie schalten den Schalter aus. Ohne diese Zeilen prüfen Sie zuerst das Netzwerk und den Server.
-Siehe [Den Post-Quantum-Schlüsselaustausch verlangen](#den-post-quantum-schlüsselaustausch-verlangen).
+- Das Web funktioniert, aber die Firmen-Apps nicht: Das VPN hat nach einer Änderung von
+  `full_tunnel` oder der Netzwerke hinter dem Hub seine Routen verloren, und der Verkehr
+  verlässt das Gerät außerhalb des VPN. Ein Neustart des Hubs bewirkt selten dasselbe, siehe
+  [Stabile VPN-Adressen](network.md#stabile-vpn-adressen).
+- Nach einem langen Ausfall des Hubs funktioniert nichts, nicht einmal das Web: Das VPN hängt
+  fest. Das passiert mit einem Hostnamen im Profil.
 
 Ein Knoten zeigt auf der Seite Knoten eine unterbrochene Verbindung: Prüfen Sie, dass der Hub
 läuft und dass das Cluster-VPN zwischen beiden Knoten funktioniert.

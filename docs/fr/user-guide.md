@@ -16,40 +16,30 @@ flowchart LR
     L -- "as usual, outside the VPN" --> I["Internet, your home network"]
 ```
 
-Par défaut, le VPN ne transporte que le trafic vers les serveurs de l'entreprise. Votre
-navigation web, votre imprimante et le reste de votre réseau domestique restent en dehors du
-tunnel, comme sans le VPN.
+Par défaut, le VPN ne transporte que le trafic vers les serveurs de l'entreprise. Votre navigation
+web, votre imprimante et le reste de votre réseau domestique restent en dehors du tunnel.
 
-Votre administrateur peut aussi envoyer tout votre trafic par le VPN. Votre navigation web sort
-alors depuis le serveur de l'entreprise, et vos requêtes DNS vont au résolveur de l'entreprise.
-La commande `openvpn` sous Linux demande une option de plus pour le DNS, voir ci-dessous. Les
-sites qui n'ont qu'une adresse IPv6 ne s'ouvrent pas, et les sites qui ont les deux s'ouvrent en
-IPv4. Votre imprimante et votre réseau domestique restent en dehors du tunnel.
+Votre administrateur peut changer cela :
 
-Votre administrateur peut aussi laisser votre trafic Internet en dehors du VPN, même quand les
-autres l'envoient par le VPN. Faites alors comme lorsque seul le trafic de l'entreprise passe par
-le VPN : sous Linux avec NetworkManager, définissez l'option `never-default` présentée plus bas,
-sinon vous n'avez pas Internet tant que le VPN est actif. Si votre administrateur change cela
-pour vous, le VPN s'arrête. Modifiez l'option, puis reconnectez-vous.
+- **Tout votre trafic passe par le VPN.** Votre navigation web sort depuis le serveur de
+  l'entreprise, et vos requêtes DNS vont au résolveur de l'entreprise. Les sites qui n'ont qu'une
+  adresse IPv6 ne s'ouvrent pas, et les sites qui ont les deux s'ouvrent en IPv4. Votre imprimante
+  et votre réseau domestique restent en dehors du tunnel. Prévenez votre administrateur si un site
+  ou une application de l'entreprise ne s'ouvre pas.
+- **Vous gardez votre propre connexion Internet**, même quand les autres envoient tout leur trafic
+  par le VPN. Vous êtes alors dans le cas par défaut. Si votre administrateur change cela pour vous,
+  le VPN peut s'arrêter : reconnectez-vous. S'il ne s'est pas arrêté, désactivez-le et réactivez-le,
+  le changement ne prend effet qu'à ce moment.
+- **Vous atteignez aussi certains réseaux de l'entreprise**, par exemple une imprimante ou un NAS.
+  Si votre réseau domestique utilise les mêmes adresses que l'un d'eux, vous n'atteignez que l'un
+  des deux.
 
-Quand votre administrateur active ou désactive cela :
+Quand votre administrateur active ou désactive la première option, téléchargez à nouveau votre
+profil. Sous Linux avec NetworkManager, chaque changement demande une action de votre part : voir
+[Après un changement](#après-un-changement-par-votre-administrateur).
 
-- téléchargez à nouveau votre profil ;
-- sous Linux avec NetworkManager, modifiez l'option `never-default` comme indiqué plus bas, puis
-  désactivez et réactivez le VPN. Sinon votre trafic sort en dehors du VPN.
-
-Avec tout votre trafic dans le VPN, ces systèmes n'ont pas été testés : Windows, macOS,
-téléphones et tablettes. NetworkManager n'a pas été testé sur un vrai poste de bureau. Signalez à
-votre administrateur si un site ou une application de l'entreprise ne s'ouvre pas.
-
-Votre administrateur peut aussi ouvrir certains réseaux de l'entreprise, par exemple une
-imprimante ou un NAS. Si votre réseau domestique utilise les mêmes adresses que l'un d'eux, vous
-n'atteignez que l'un des deux. Quand votre administrateur modifie ces réseaux et que vous êtes
-sous Linux avec NetworkManager, désactivez et réactivez le VPN. Sinon votre trafic pourra ensuite
-sortir en dehors du VPN.
-
-Le fichier `.ovpn` est votre clé. Gardez-le privé, ne l'envoyez par email à personne. Si vous
-perdez l'ordinateur qui le contient, prévenez votre administrateur : il le bloquera et vous en
+Le fichier `.ovpn` est votre clé. Gardez-le privé, ne l'envoyez par email à personne. Si vous perdez
+l'ordinateur qui le contient, prévenez votre administrateur : il bloquera ce fichier et vous en
 donnera un nouveau.
 
 ## Installer le client et importer le fichier
@@ -93,24 +83,29 @@ Importez le fichier :
 nmcli connection import type openvpn file john@vpn.example.org.ovpn
 ```
 
-Si seul le trafic de l'entreprise passe par le VPN, demandez à NetworkManager de laisser le reste
-en dehors. C'est aussi le cas quand votre administrateur laisse votre propre trafic Internet en
-dehors du VPN. Sans cela, il envoie tout dans le VPN et vous perdez Internet :
+Si les paramètres de GNOME refusent le fichier, demandez l'archive à votre administrateur.
+Décompressez-la et importez `john@vpn.example.org-separate-files.ovpn` : c'est le même profil avec
+les clés dans des fichiers séparés.
+
+Indiquez ensuite à NetworkManager où va votre trafic Internet, avec l'option `never-default`.
+
+Si seul le trafic de l'entreprise passe par le VPN, réglez-la sur `yes`. Sans cela, vous perdez
+Internet :
 
 ```sh
 nmcli connection modify "john@vpn.example.org" ipv4.never-default yes ipv6.never-default yes
 ```
 
-Dans les paramètres graphiques, la même option est **N'utiliser cette connexion que pour les
-ressources sur ce réseau**, dans les onglets IPv4 et IPv6 de la connexion.
-
-Si tout votre trafic passe par le VPN, ne définissez pas cette option. Si vous l'avez définie
-auparavant, retirez-la, sinon votre trafic sort en dehors du VPN. Quand votre administrateur
-désactive cela à nouveau, définissez-la de nouveau :
+Si tout votre trafic passe par le VPN, réglez-la sur `no`. Avec `yes`, votre trafic sort en dehors
+du VPN :
 
 ```sh
 nmcli connection modify "john@vpn.example.org" ipv4.never-default no ipv6.never-default no
 ```
+
+Après un import, `never-default` vaut `no`. Dans les paramètres graphiques, la même option est
+**N'utiliser cette connexion que pour les ressources sur ce réseau**, dans les onglets IPv4 et IPv6
+de la connexion.
 
 Connectez-vous depuis le menu réseau du bureau, ou avec :
 
@@ -118,14 +113,18 @@ Connectez-vous depuis le menu réseau du bureau, ou avec :
 nmcli connection up "john@vpn.example.org" --ask
 ```
 
-Après que votre administrateur a modifié le paramètre, NetworkManager affiche le VPN comme
-connecté, mais les applications de l'entreprise ne s'ouvrent pas et votre trafic sort en dehors
-du VPN. Après une longue coupure du serveur VPN, il peut aussi rester connecté alors que plus
-rien ne fonctionne. Dans les deux cas, désactivez et réactivez le VPN.
+#### Après un changement par votre administrateur
 
-Si les paramètres de GNOME refusent le fichier, demandez l'archive à votre administrateur. Elle
-contient le même profil avec les clés dans des fichiers séparés : importez
-`john@vpn.example.org-separate-files.ovpn`, après l'avoir décompressée.
+1. Si tout votre trafic passe désormais par le VPN, ou n'y passe plus, définissez `never-default`
+   comme ci-dessus.
+2. Désactivez et réactivez le VPN. Faites-le aussi quand les réseaux de l'entreprise que vous
+   atteignez changent.
+
+D'ici là, NetworkManager peut afficher le VPN comme connecté alors que les applications de
+l'entreprise ne s'ouvrent pas et que votre trafic sort en dehors du VPN.
+
+Après une longue coupure du serveur VPN, il peut aussi rester connecté alors que plus rien ne
+fonctionne. Désactivez et réactivez le VPN.
 
 ### Linux avec la commande openvpn
 
@@ -143,8 +142,8 @@ Arrêtez le VPN avec Ctrl+C.
 Si tout votre trafic passe par le VPN, ajoutez aussi `--dhcp-option DOMAIN-ROUTE .` à la
 commande. Sans cela, systemd-resolved peut continuer d'interroger vos autres résolveurs.
 
-Si IPv6 est désactivé sur votre système Linux, la commande s'arrête avec `Linux can't add IPv6 to
-interface tun0` quand tout votre trafic passe par le VPN. Ajoutez cette option à la commande :
+Si IPv6 est désactivé sur votre système Linux, la commande s'arrête avec
+`Linux can't add IPv6 to interface tun0` quand tout votre trafic passe par le VPN. Ajoutez cette option à la commande :
 
 ```sh
 --pull-filter ignore ifconfig-ipv6
@@ -206,7 +205,8 @@ passe.
 
 N'ajoutez pas le code après le mot de passe : le client le demande dans sa propre fenêtre.
 
-Une fois connecté, une courte coupure réseau ne vous oblige pas à vous authentifier à nouveau, pendant 12 heures.
+Une fois que vous êtes connecté, une courte coupure réseau ne vous oblige pas à vous authentifier à
+nouveau, pendant 12 heures.
 
 Pour configurer l'application d'authentification, votre administrateur vous montre un QR code sur
 son écran. Scannez-le avec une application comme FreeOTP, Aegis ou Google Authenticator, puis
@@ -243,8 +243,8 @@ l'ordinateur n'utilise pas le DNS du VPN. Dans ce cas :
 | Le client ne se connecte jamais, il réessaie | Vérifiez votre accès Internet. Votre réseau bloque peut-être l'UDP : essayez-en un autre, ou prévenez votre administrateur |
 | Échec de l'authentification | Vérifiez votre nom d'utilisateur et votre mot de passe. Votre compte est peut-être désactivé ou expiré : demandez à votre administrateur |
 | Le code est refusé | Vérifiez l'heure de votre téléphone : elle doit être exacte. Utilisez un nouveau code, chacun ne fonctionne qu'une fois |
-| Connecté, mais pas d'Internet | Sous Linux, si seul le trafic de l'entreprise passe par le VPN, ou si votre trafic Internet reste en dehors, définissez l'option de NetworkManager ci-dessus |
-| Connecté, mais le trafic sort en dehors du VPN | Sous Linux, si tout votre trafic passe par le VPN, retirez l'option de NetworkManager ci-dessus |
+| Connecté, mais pas d'Internet | Sous Linux, si seul le trafic de l'entreprise passe par le VPN, ou si votre trafic Internet reste en dehors, définissez `never-default` sur `yes`, comme ci-dessus |
+| Connecté, mais le trafic sort en dehors du VPN | Sous Linux, si tout votre trafic passe par le VPN, définissez `never-default` sur `no`, comme ci-dessus |
 | Après un changement du paramètre, le web fonctionne mais les applications de l'entreprise ne s'ouvrent pas | Votre trafic sort en dehors du VPN. Désactivez et réactivez le VPN |
 | Une imprimante ou un NAS de l'entreprise ne répond pas | Votre réseau domestique utilise peut-être les mêmes adresses. Prévenez votre administrateur |
 | Après une coupure, plus rien ne fonctionne | Désactivez et réactivez le VPN. Avec tout le trafic dans le VPN, téléchargez à nouveau votre profil |

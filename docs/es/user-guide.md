@@ -16,38 +16,27 @@ flowchart LR
 ```
 
 De forma predeterminada, la VPN solo transporta el tráfico hacia los servidores de la empresa.
-Su navegación web, su impresora y el resto de su red doméstica quedan fuera del túnel, igual que
-sin la VPN.
+Su navegación web, su impresora y el resto de su red doméstica quedan fuera del túnel.
 
-Su administrador también puede enviar todo su tráfico a través de la VPN. En ese caso, su
-navegación web sale desde el servidor de la empresa y sus consultas DNS van al resolutor de la
-empresa. El comando `openvpn` en Linux necesita una opción más para el DNS, véase más abajo. Los
-sitios que solo tienen una dirección IPv6 no se abren, y los sitios que tienen ambas se abren
-por IPv4. Su impresora y su red doméstica quedan fuera del túnel.
+Su administrador puede cambiar esto:
 
-Su administrador también puede mantener su tráfico de Internet fuera de la VPN, aunque los demás
-lo envíen a través de ella. En ese caso, actúe como cuando solo el tráfico de la empresa pasa
-por la VPN: en Linux con NetworkManager, active la opción `never-default` que se muestra más
-abajo, o no tendrá Internet mientras la VPN esté activada. Si su administrador cambia esto para
-usted, la VPN se detiene. Cambie la opción y vuelva a conectarse.
+- **Todo su tráfico pasa por la VPN.** Su navegación web sale desde el servidor de la empresa y sus
+  consultas DNS van al resolutor de la empresa. Los sitios que solo tienen una dirección IPv6 no se
+  abren, y los sitios que tienen ambas se abren por IPv4. Su impresora y su red doméstica quedan
+  fuera del túnel. Avise a su administrador si un sitio o una aplicación de la empresa no se abre.
+- **Usted conserva su propia conexión a Internet**, aunque los demás envíen todo su tráfico a través
+  de la VPN. Está entonces en el caso predeterminado. Si su administrador cambia esto para usted, la
+  VPN puede detenerse: vuelva a conectarse. Si no se detuvo, desactívela y vuelva a activarla, el
+  cambio solo se aplica entonces.
+- **Usted accede además a algunas redes de la empresa**, como una impresora o un NAS. Si su red
+  doméstica usa las mismas direcciones que una de ellas, solo accederá a una de las dos.
 
-Cuando su administrador activa o desactiva esta función:
+Cuando su administrador active o desactive la primera opción, descargue de nuevo su perfil. En
+Linux con NetworkManager, cada cambio requiere una acción por su parte: véase
+[Después de un cambio](#después-de-un-cambio-de-su-administrador).
 
-- descargue de nuevo su perfil;
-- en Linux con NetworkManager, cambie la opción `never-default` como se muestra más abajo y
-  después desactive y vuelva a activar la VPN. De lo contrario, su tráfico sale fuera de la VPN.
-
-Con todo el tráfico dentro de la VPN, no se han probado: Windows, macOS, teléfonos y tabletas.
-NetworkManager no se ha probado en un escritorio real. Avise a su administrador si un sitio o
-una aplicación de la empresa no se abre.
-
-Su administrador también puede abrir algunas redes de la empresa, como una impresora o un NAS.
-Si su red doméstica usa las mismas direcciones que una de ellas, solo accederá a una de las dos.
-Cuando su administrador cambie estas redes y usted use Linux con NetworkManager, desactive y
-vuelva a activar la VPN. De lo contrario, más tarde su tráfico puede salir fuera de la VPN.
-
-El archivo `.ovpn` es su llave. Manténgalo en privado y no lo envíe por correo electrónico a
-nadie. Si pierde el equipo que lo contiene, avise a su administrador: lo bloqueará y le dará uno
+El archivo `.ovpn` es su llave. Manténgalo en privado y no lo envíe por correo electrónico a nadie.
+Si pierde el equipo que lo contiene, avise a su administrador: bloqueará el archivo y le dará uno
 nuevo.
 
 ## Instalar el cliente e importar el archivo
@@ -90,24 +79,27 @@ Importe el archivo:
 nmcli connection import type openvpn file john@vpn.example.org.ovpn
 ```
 
-Si solo el tráfico de la empresa pasa por la VPN, indique a NetworkManager que deje el resto
-fuera. Esto también es válido cuando su administrador mantiene su propio tráfico de Internet
-fuera de la VPN. Sin ello, envía todo a la VPN y usted se queda sin Internet:
+Si la configuración de GNOME rechaza el archivo, pida el archivo comprimido a su administrador.
+Descomprímalo e importe `john@vpn.example.org-separate-files.ovpn`: es el mismo perfil con las
+claves en archivos separados.
+
+Después indique a NetworkManager por dónde va su tráfico de Internet, con la opción
+`never-default`.
+
+Si solo el tráfico de la empresa pasa por la VPN, póngala en `yes`. Sin esto, pierde Internet:
 
 ```sh
 nmcli connection modify "john@vpn.example.org" ipv4.never-default yes ipv6.never-default yes
 ```
 
-En la configuración gráfica, la misma opción es **Usar esta conexión sólo para los recursos en
-su red**, en las pestañas IPv4 e IPv6 de la conexión.
-
-Si todo su tráfico pasa por la VPN, no active esta opción. Si la había activado antes,
-desactívela, o su tráfico saldrá fuera de la VPN. Cuando su administrador vuelva a desactivar el
-envío de todo el tráfico, actívela de nuevo:
+Si todo su tráfico pasa por la VPN, póngala en `no`. Con `yes`, su tráfico sale fuera de la VPN:
 
 ```sh
 nmcli connection modify "john@vpn.example.org" ipv4.never-default no ipv6.never-default no
 ```
+
+Después de una importación, `never-default` es `no`. En la configuración gráfica, la misma opción es
+**Usar esta conexión sólo para los recursos en su red**, en las pestañas IPv4 e IPv6 de la conexión.
 
 Conéctese desde el menú de red del escritorio, o con:
 
@@ -115,14 +107,18 @@ Conéctese desde el menú de red del escritorio, o con:
 nmcli connection up "john@vpn.example.org" --ask
 ```
 
-Después de que su administrador cambie el ajuste, NetworkManager muestra la VPN como conectada,
-pero las aplicaciones de la empresa no se abren y su tráfico sale fuera de la VPN. Tras una
-interrupción prolongada del servidor VPN, también puede seguir conectada sin que nada funcione.
-En ambos casos, desactive y vuelva a activar la VPN.
+#### Después de un cambio de su administrador
 
-Si la configuración de GNOME rechaza el archivo, pida el archivo comprimido a su administrador.
-Contiene el mismo perfil con las claves en archivos separados: importe
-`john@vpn.example.org-separate-files.ovpn` después de descomprimirlo.
+1. Si todo su tráfico pasa ahora por la VPN, o ya no pasa, configure `never-default` como se
+   muestra más arriba.
+2. Desactive y vuelva a activar la VPN. Hágalo también cuando cambien las redes de la empresa a las
+   que accede.
+
+Hasta entonces, NetworkManager puede mostrar la VPN como conectada mientras las aplicaciones de la
+empresa no se abren y su tráfico sale fuera de la VPN.
+
+Tras una interrupción prolongada del servidor VPN, también puede seguir conectada sin que nada
+funcione. Desactive y vuelva a activar la VPN.
 
 ### Linux con el comando openvpn
 
@@ -140,8 +136,8 @@ Detenga la VPN con Ctrl+C.
 Si todo su tráfico pasa por la VPN, añada además `--dhcp-option DOMAIN-ROUTE .` al comando. Sin
 ello, systemd-resolved puede seguir consultando sus otros resolutores.
 
-Si IPv6 está desactivado en su sistema Linux, el comando se detiene con `Linux can't add IPv6 to
-interface tun0` cuando todo su tráfico pasa por la VPN. Añada esta opción al comando:
+Si IPv6 está desactivado en su sistema Linux, el comando se detiene con
+`Linux can't add IPv6 to interface tun0` cuando todo su tráfico pasa por la VPN. Añada esta opción al comando:
 
 ```sh
 --pull-filter ignore ifconfig-ipv6
@@ -238,8 +234,8 @@ que el equipo no usa el DNS de la VPN. En ese caso:
 | El cliente nunca se conecta y lo reintenta | Compruebe su Internet. Su red puede bloquear UDP: pruebe con otra, o avise a su administrador |
 | Fallo de autenticación | Compruebe su nombre de usuario y su contraseña. Su cuenta puede estar deshabilitada o caducada: pregunte a su administrador |
 | El código se rechaza | Compruebe la hora de su teléfono: debe ser exacta. Use un código nuevo: cada uno sirve una sola vez |
-| Conectado, pero sin Internet | En Linux, si solo el tráfico de la empresa pasa por la VPN, o su tráfico de Internet queda fuera de ella, active la opción de NetworkManager descrita más arriba |
-| Conectado, pero el tráfico sale fuera de la VPN | En Linux, si todo su tráfico pasa por la VPN, quite la opción de NetworkManager descrita más arriba |
+| Conectado, pero sin Internet | En Linux, si solo el tráfico de la empresa pasa por la VPN, o su tráfico de Internet queda fuera de ella, ponga `never-default` en `yes`, como se indica más arriba |
+| Conectado, pero el tráfico sale fuera de la VPN | En Linux, si todo su tráfico pasa por la VPN, ponga `never-default` en `no`, como se indica más arriba |
 | Tras un cambio del ajuste, la web funciona pero las aplicaciones de la empresa no se abren | Su tráfico sale fuera de la VPN. Desactive y vuelva a activar la VPN |
 | Una impresora o un NAS de la empresa no responde | Su red doméstica puede usar las mismas direcciones. Avise a su administrador |
 | Tras una interrupción, nada funciona | Desactive y vuelva a activar la VPN. Con todo el tráfico dentro de la VPN, descargue de nuevo su perfil |
