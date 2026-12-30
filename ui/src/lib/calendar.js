@@ -65,7 +65,6 @@ const locales = {
   fr: French,
   it: Italian,
   pt: Portuguese,
-  pt_BR: Portuguese,
 };
 
 // Options of cv-date-picker: a day as Y-m-d, the calendar in the page language.

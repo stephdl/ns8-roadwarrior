@@ -112,7 +112,7 @@ Workflow von [ns8-github-actions](https://github.com/NethServer/ns8-github-actio
 
 ## Übersetzungen
 
-Die Oberfläche ist in Englisch, Französisch, Italienisch, Deutsch, Spanisch, Portugiesisch,
-brasilianischem Portugiesisch und Baskisch übersetzt, in `ui/public/i18n/<lang>/translation.json`.
-Diese README und die Seiten in `docs/` sind in Französisch, Spanisch, Italienisch und Deutsch
-übersetzt, in `README.<lang>.md` und `docs/<lang>/`.
+Die Oberfläche ist in Englisch, Französisch, Italienisch, Deutsch, Spanisch, Portugiesisch und
+Baskisch übersetzt, in `ui/public/i18n/<lang>/translation.json`. Diese README und die Seiten in
+`docs/` sind in Französisch, Spanisch, Italienisch und Deutsch übersetzt, in `README.<lang>.md`
+und `docs/<lang>/`.

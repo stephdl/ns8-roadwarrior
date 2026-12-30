@@ -100,7 +100,6 @@ The CI runs them in a QEMU virtual machine with the shared workflow of
 
 ## Translations
 
-The UI is translated in English, French, Italian, German, Spanish, Portuguese, Brazilian
-Portuguese and Basque, in `ui/public/i18n/<lang>/translation.json`. This README and the pages
-of `docs/` are translated in French, Spanish, Italian and German, in `README.<lang>.md` and
-`docs/<lang>/`.
+The UI is translated in English, French, Italian, German, Spanish, Portuguese and Basque, in
+`ui/public/i18n/<lang>/translation.json`. This README and the pages of `docs/` are translated
+in French, Spanish, Italian and German, in `README.<lang>.md` and `docs/<lang>/`.
