@@ -32,8 +32,12 @@ Check if the right password connects
     Should Contain    ${output}    connected
 
 Check if a wrong password is refused
+    ${since} =    Node time
     ${output} =    Connect client    rwci    rwci wrong-password
     Should Contain    ${output}    refused
+    # Line read by the CrowdSec collection pserranoa/openvpn: log name, date and address matter
+    ${output} =    Execute Command    journalctl --since @${since} -t ovpn-server _UID=$(id -u ${module_id}) -o cat | grep 'wrong password'
+    Should Match Regexp    ${output}    (?m)^[0-9-]{10} [0-9:]{8} [0-9.]+:[0-9]+ TLS Auth Error: ovpn-auth: user 'rwci': wrong password
 
 Check if an account is locked while it exists
     ${config} =    Configuration    certificate

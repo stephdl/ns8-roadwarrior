@@ -39,6 +39,8 @@ TOTP_USED = "/etc/openvpn/totp-used.json"
 CHALLENGES = "/etc/openvpn/run/challenges.json"
 CHALLENGE_TTL = 180
 CHALLENGE_TEXT = "Authenticator code"
+# Refusals that CrowdSec may count to ban an address: never a closed account or an LDAP failure
+GUESSES = ("wrong_password", "wrong_code", "certificate_mismatch")
 
 
 class Refused(Exception):
@@ -50,6 +52,19 @@ class Refused(Exception):
 
 def log(message):
     print(f"ovpn-auth: {message}", file=sys.stderr, flush=True)
+
+
+def log_refused(refusal):
+    # untrusted_* is the client of a new login, trusted_* the one of a renegotiation
+    kind = "untrusted" if os.environ.get("untrusted_ip") else "trusted"
+    address = os.environ.get(f"{kind}_ip")
+    if refusal.reason not in GUESSES or not address:
+        log(str(refusal))
+        return
+    port = os.environ.get(f"{kind}_port", "0")
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
+    # Format of the CrowdSec collection pserranoa/openvpn: the address must follow the date
+    print(f"{now} {address}:{port} TLS Auth Error: ovpn-auth: {refusal}", file=sys.stderr, flush=True)
 
 
 def totp_counter(secret, code):
@@ -211,7 +226,7 @@ def run_check(username, password, common_name):
         challenge = check(username, password, common_name)
         return challenge is None, challenge
     except Refused as exc:
-        log(str(exc))
+        log_refused(exc)
         reason = exc.reason
     except Exception as exc:
         log(f"error: {exc}")

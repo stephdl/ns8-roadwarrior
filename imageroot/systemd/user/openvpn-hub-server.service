@@ -22,6 +22,7 @@ ExecStartPre=runagent ovpn-write-runtime
 ExecStart=/usr/bin/podman run --conmon-pidfile %t/openvpn-hub-server.pid \
     --cidfile %t/openvpn-hub-server.ctr-id --cgroups=no-conmon \
     --replace -d --name openvpn-server \
+    --log-driver journald --log-opt tag=ovpn-server \
     --pod openvpn-hub \
     --cap-add=NET_ADMIN \
     --device /dev/net/tun \

@@ -6,6 +6,7 @@
 """ovpn-auth: password, authenticator code and session token."""
 
 import base64
+import re
 import sys
 import time
 
@@ -54,6 +55,24 @@ def test_wrong_password(auth, server, password):
 def test_certificate_of_another_user(auth, server):
     assert auth.run_check("alice", "good", "bob") == (False, None)
     assert reason(server) == "certificate_mismatch"
+
+
+@pytest.mark.parametrize("prefix", ["untrusted", "trusted"])
+@pytest.mark.parametrize("user, password", [("alice", "bad"), ("alice", "CRV1::{id}::000000"), ("bob", "good")])
+def test_guess_is_logged_for_crowdsec(auth, enrolled, monkeypatch, capsys, prefix, user, password):
+    monkeypatch.setenv(f"{prefix}_ip", "203.0.113.7")
+    monkeypatch.setenv(f"{prefix}_port", "54638")
+    password = password.format(id=challenge_id(auth.new_challenge("alice")))
+    assert auth.run_check(user, password, "alice") == (False, None)
+    line = capsys.readouterr().err
+    assert re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d 203\.0\.113\.7:54638 TLS Auth Error: ovpn-auth: user ", line)
+
+
+def test_closed_account_is_not_a_guess(auth, server, monkeypatch, capsys):
+    monkeypatch.setenv("untrusted_ip", "203.0.113.7")
+    server.write("/run/ovpn/disabled.json", ["alice"])
+    assert auth.run_check("alice", "good", "alice") == (False, None)
+    assert capsys.readouterr().err == "ovpn-auth: user 'alice': account disabled\n"
 
 
 @pytest.mark.parametrize("name, content, expected", [
