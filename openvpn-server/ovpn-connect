@@ -26,6 +26,9 @@ PUSH_JSON = "/run/ovpn/push.json"
 IPV6_SINK = "fdc8:5e1b:7d30::2/64 fdc8:5e1b:7d30::1"
 # Above this, as at 0 or below, OpenVPN opens the session with no limit at all
 MAX_SESSION_TIMEOUT = 2147483647
+# OpenVPN drops a whole option line above 256 characters or 16 words: stay below, push and quotes included
+MAX_OPTION = 240
+MAX_DOMAINS = 10
 PRIVATE = [ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 
 
@@ -74,6 +77,18 @@ def node_routes(push, trusted_ip, name=""):
     return routes
 
 
+def dns_lines(option, domains):
+    """push lines of one dns option: OpenVPN adds the domains of the repeated lines together"""
+    lines = []
+    for domain in domains:
+        # The words of a line are limited too, option names included
+        if lines and len(lines[-1]) < MAX_DOMAINS and len(" ".join([option, *lines[-1], domain])) <= MAX_OPTION:
+            lines[-1].append(domain)
+        else:
+            lines.append([domain])
+    return [f'push "{option} {" ".join(line)}"' for line in lines]
+
+
 def push_lines(push, platform=None, trusted_ip="", name="", granted=None):
     granted = NO_RIGHTS if granted is None else granted
     full_tunnel = push.get("full_tunnel") is True and granted["allow_internet"]
@@ -88,18 +103,18 @@ def push_lines(push, platform=None, trusted_ip="", name="", granted=None):
         if platform == "win":
             lines.append('push "block-outside-dns"')
     dns = push["dns_server"]
-    domains = " ".join(push.get("domains", []))
+    domains = push.get("domains", [])
     # Clients before 2.6 send every query to the VPN resolver, 2.6 and later only the listed domains
     lines += [f'push "dhcp-option DNS {dns}"', f'push "dns server 0 address {dns}"']
     if domains:
         # Without resolve-domains an OpenVPN 2.6 client sends every name to the VPN resolver
         if not full_tunnel:
-            lines.append(f'push "dns server 0 resolve-domains {domains}"')
+            lines += dns_lines("dns server 0 resolve-domains", domains)
         # OpenVPN 2.7 clients rebuild the DOMAIN options of their up script from
         # search-domains only, and NetworkManager reads those to route the domains
-        lines.append(f'push "dns search-domains {domains}"')
+        lines += dns_lines("dns search-domains", domains)
         # Older clients, NetworkManager and Windows route these domains to the VPN resolver
-        lines += [f'push "dhcp-option DOMAIN {domain}"' for domain in push["domains"]]
+        lines += [f'push "dhcp-option DOMAIN {domain}"' for domain in domains]
     return "".join(line + "\n" for line in lines)
 
 

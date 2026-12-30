@@ -128,6 +128,22 @@ def test_lan_with_the_server_is_not_pushed_to_an_office_user(connect):
     assert "192.168.1.0" not in connect(trusted_ip="172.16.0.5")[1]
 
 
+@pytest.mark.parametrize("full_tunnel, expected", [
+    (False, ["dns server 0 resolve-domains", "dns search-domains"]), (True, ["dns search-domains"]),
+])
+@pytest.mark.parametrize("label", ["a", "long-label-" * 5 + "a"])
+def test_many_domains_fit_the_option_lines(connect, server, full_tunnel, expected, label):
+    domains = [f"{label}{number}.example.org" for number in range(40)]
+    server.write("/run/ovpn/push.json", {**PUSH, "domains": domains, "full_tunnel": full_tunnel})
+    _, options = connect()
+    # Limits of OpenVPN: it drops the whole line above them
+    assert all(len(line) < 256 and len(line.split()) <= 16 for line in options.splitlines())
+    for option in ("dns server 0 resolve-domains", "dns search-domains"):
+        pushed = [line[len(f'push "{option} '):-1].split() for line in options.splitlines()
+                  if line.startswith(f'push "{option} ')]
+        assert sum(pushed, []) == (domains if option in expected else [])
+
+
 def test_missing_push_file_still_connects(connect, server):
     server.path("/run/ovpn/push.json").unlink()
     assert connect() == (0, "")
