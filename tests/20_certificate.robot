@@ -48,7 +48,7 @@ Check if a client gets every domain when they do not fit one option line
     Connect kept client    laptop1
     ${pushed} =    Pushed options
     FOR    ${option}    IN    dns search-domains    dns server 0 resolve-domains
-        ${received} =    Evaluate    [d for o in $pushed if o.startswith($option + " ") for d in o[len($option):].split()]
+        ${received} =    Evaluate    " ".join(o[len("${option}"):] for o in $pushed if o.startswith("${option} ")).split()
         Should Be True    sorted($received) == sorted($domains)    ${option} gave ${received}
     END
     # OpenVPN only logs a line that is too long, then connects without it
