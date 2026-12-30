@@ -307,6 +307,7 @@
       :visible="isShownRestartModuleModal"
       :node="status.node"
       @hide="isShownRestartModuleModal = false"
+      @restarted="reloadStatus"
     />
   </cv-grid>
 </template>
@@ -372,6 +373,7 @@ export default {
       // Hide the server state until the first answer: a default "stopped" would mislead
       vpnLoaded: false,
       isShownRestartModuleModal: false,
+      isRestarted: false,
       loading: {
         getStatus: false,
         getConfiguration: false,
@@ -430,10 +432,12 @@ export default {
     },
     failedServices() {
       // A stopped server is not "failed" for systemd, but it must run once configured
+      // right after a restart the services are still starting, so only failures count
       return (this.status.services || []).filter(
         (service) =>
           service.failed ||
           (this.config.configured &&
+            !this.isRestarted &&
             this.longRunningServices.includes(service.name) &&
             !service.active)
       );
@@ -467,6 +471,13 @@ export default {
     this.getConfiguration();
   },
   methods: {
+    reloadStatus() {
+      this.isRestarted = true;
+      this.getStatus();
+      if (this.config.configured) {
+        this.getVpnStatus();
+      }
+    },
     byteFormat(value) {
       return this.$options.filters.byteFormat(value);
     },
