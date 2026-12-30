@@ -1,5 +1,7 @@
 # How the network works
 
+**English** · [Français](fr/network.md) · [Español](es/network.md) · [Italiano](it/network.md) · [Deutsch](de/network.md)
+
 This page explains the path of a VPN client, from the Internet to the web apps of the node, and to the other nodes of the cluster.
 
 An instance is a hub, the default, or a node of a hub, a spoke. A hub with no node serves the apps of its own node. See [A hub and its nodes](#a-hub-and-its-nodes) for the other nodes.

@@ -74,7 +74,7 @@
     "go_to_sessions": "Zu den Sitzungen",
     "hub_server_port": "Hub, UDP-Port {port}",
     "spoke_of_hub": "Knoten dieses Hubs, Adresse {ip}",
-    "users_on_hub": "Die Benutzer verbinden sich mit dem Hub {hub}: verwalte ihre Konten dort",
+    "users_on_hub": "Die Benutzer verbinden sich mit dem Hub {hub}: verwalten Sie ihre Konten dort",
     "vpn_address": "Adresse des Knotens im VPN: {ip}"
   },
   "accounts": {

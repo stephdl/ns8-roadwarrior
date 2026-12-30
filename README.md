@@ -1,5 +1,7 @@
 # ns8-roadwarrior
 
+**English** · [Français](README.fr.md) · [Español](README.es.md) · [Italiano](README.it.md) · [Deutsch](README.de.md)
+
 OpenVPN road warrior server for [NethServer 8](https://github.com/NethServer/ns8-core).
 Remote users reach the cluster from anywhere: the web apps of every node through Traefik, and
 when a node allows it, its Samba shares and its SSH. A web app can stay closed to the Internet and
@@ -96,7 +98,8 @@ A UI suite takes screenshots. The last suite removes the module.
 The CI runs them in a QEMU virtual machine with the shared workflow of
 [ns8-github-actions](https://github.com/NethServer/ns8-github-actions), after each image build.
 
-## UI translation
+## Translations
 
-The UI ships in English, German, Spanish, Basque, French, Italian, Portuguese and Brazilian
-Portuguese.
+The UI is translated in English, French, Italian, German, Spanish, Portuguese and Basque, in
+`ui/public/i18n/<lang>/translation.json`. This README and the pages of `docs/` are translated
+in French, Spanish, Italian and German, in `README.<lang>.md` and `docs/<lang>/`.
