@@ -328,6 +328,8 @@ The server pushes the resolver several ways, so each client finds one it knows:
 - `dns server 0 address` and `resolve-domains`, the split DNS of OpenVPN 2.6 clients. `resolve-domains` is left out when `full_tunnel` is on, so these clients send every name to the VPN resolver;
 - `dns search-domains`: an OpenVPN 2.7 client drops the `dhcp-option DOMAIN` lines when it gets `dns` options, and rebuilds them from this list for NetworkManager.
 
+OpenVPN drops an option line above 256 characters, so `resolve-domains` and `search-domains` are split over several lines. The client adds them together.
+
 The domains are the parent domains of the route names and of the node FQDN, plus the Samba realm when the file server is open. When the VPN host shares one of these domains, the full host names are pushed instead of the domain.
 
 The host of the VPN server is left out on purpose. A client that keeps the VPN resolver during a reconnect would otherwise look for the server inside the tunnel. This does not hold when `full_tunnel` is on: the client then asks every name through the VPN, the server included.
