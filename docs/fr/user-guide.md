@@ -38,6 +38,9 @@ Quand votre administrateur active ou désactive la première option, télécharg
 profil. Sous Linux avec NetworkManager, chaque changement demande une action de votre part : voir
 [Après un changement](#après-un-changement-par-votre-administrateur).
 
+L'adresse d'un site de l'entreprise reste la même. Avec le VPN connecté, il s'ouvre à travers le
+tunnel. Sans le VPN, il s'ouvre par Internet, sauf si votre administrateur le réserve au VPN.
+
 Le fichier `.ovpn` est votre clé. Gardez-le privé, ne l'envoyez par email à personne. Si vous perdez
 l'ordinateur qui le contient, prévenez votre administrateur : il bloquera ce fichier et vous en
 donnera un nouveau.

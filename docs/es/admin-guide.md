@@ -705,6 +705,17 @@ Responde a los nombres de host de las rutas HTTP de todos los nodos del hub con 
 ese nodo en la VPN. Reenvía el dominio Kerberos (realm) de Samba de cada controlador de dominio
 compartido a ese controlador. Los demás nombres van al resolutor del nodo del hub.
 
+Por tanto, con la VPN conectada, todos los sitios alojados en estos nodos se abren a través del
+túnel, incluidos los sitios públicos, incluso con `full_tunnel` desactivado. Solo queda excluido el
+host del servidor VPN. Traefik ve la dirección VPN del cliente, no su dirección pública. Cuando la
+VPN está caída, los mismos nombres vuelven a dar su dirección habitual. Vea [cómo
+funciona](network.md#dns).
+
+Un nodo del clúster que no se ha unido al hub no está en esta lista. Sus sitios conservan su
+dirección habitual, a menudo la pública, y una aplicación reservada para la red VPN responde allí
+403. Para acceder a ellos a través de la VPN, instale una instancia en ese nodo y elija **Nodo de un
+hub**.
+
 Use un nombre dedicado para el servidor VPN, como `vpn.example.org`. Con `full_tunnel`
 desactivado, este nombre nunca se resuelve a través de la VPN, de modo que un cliente siempre puede
 reconectarse. Si es el FQDN del nodo, cluster-admin en ese nombre queda fuera del túnel. Con

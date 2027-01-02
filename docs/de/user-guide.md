@@ -37,6 +37,10 @@ Wenn Ihr Administrator das erste ein- oder ausschaltet, laden Sie Ihr Profil ern
 Unter Linux mit NetworkManager erfordert jede Änderung eine Handlung von Ihnen: siehe
 [Nach einer Änderung](#nach-einer-änderung-durch-ihren-administrator).
 
+Die Adresse einer Firmen-Website bleibt gleich. Mit verbundenem VPN öffnet sie sich durch den
+Tunnel. Ohne VPN öffnet sie sich über das Internet, außer wenn Ihr Administrator sie dem VPN
+vorbehält.
+
 Die `.ovpn`-Datei ist Ihr Schlüssel. Halten Sie sie geheim, senden Sie sie niemandem per
 E-Mail. Wenn Sie den Computer verlieren, auf dem sie liegt, sagen Sie Ihrem Administrator
 Bescheid: Er sperrt sie und gibt Ihnen eine neue.

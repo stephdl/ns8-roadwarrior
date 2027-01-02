@@ -35,6 +35,9 @@ Quando l'amministratore attiva o disattiva la prima opzione, scaricare di nuovo 
 con NetworkManager, ogni modifica richiede un intervento dell'utente: vedere [Dopo una modifica
 dell'amministratore](#dopo-una-modifica-dellamministratore).
 
+L'indirizzo di un sito aziendale resta lo stesso. Con la VPN attiva, si apre attraverso il tunnel.
+Senza la VPN, si apre via Internet, a meno che l'amministratore lo riservi alla VPN.
+
 Il file `.ovpn` è la chiave dell'utente. Tenerlo riservato, non inviarlo per email a nessuno. Se
 si perde il computer che lo contiene, avvisare l'amministratore: lo bloccherà e ne fornirà uno
 nuovo.

@@ -34,6 +34,9 @@ When your administrator turns the first one on or off, download your profile aga
 NetworkManager, every change needs an action from you: see
 [After a change](#after-a-change-by-your-administrator).
 
+The address of a company site stays the same. With the VPN on, it opens through the tunnel. With the
+VPN off, it opens through the Internet, unless your administrator keeps it for the VPN.
+
 The `.ovpn` file is your key. Keep it private, do not send it by email to anyone. If you lose the
 computer that holds it, tell your administrator: they will block the file and give you a new one.
 
