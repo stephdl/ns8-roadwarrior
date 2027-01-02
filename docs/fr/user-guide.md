@@ -19,9 +19,6 @@ flowchart LR
 Par défaut, le VPN ne transporte que le trafic vers les serveurs de l'entreprise. Votre navigation
 web, votre imprimante et le reste de votre réseau domestique restent en dehors du tunnel.
 
-L'adresse d'un site de l'entreprise reste la même. Avec le VPN connecté, il s'ouvre à travers le
-tunnel. Sans le VPN, il s'ouvre par Internet, sauf si votre administrateur le réserve au VPN.
-
 Votre administrateur peut changer cela :
 
 - **Tout votre trafic passe par le VPN.** Votre navigation web sort depuis le serveur de
@@ -40,6 +37,9 @@ Votre administrateur peut changer cela :
 Quand votre administrateur active ou désactive la première option, téléchargez à nouveau votre
 profil. Sous Linux avec NetworkManager, chaque changement demande une action de votre part : voir
 [Après un changement](#après-un-changement-par-votre-administrateur).
+
+L'adresse d'un site de l'entreprise reste la même. Avec le VPN connecté, il s'ouvre à travers le
+tunnel. Sans le VPN, il s'ouvre par Internet, sauf si votre administrateur le réserve au VPN.
 
 Le fichier `.ovpn` est votre clé. Gardez-le privé, ne l'envoyez par email à personne. Si vous perdez
 l'ordinateur qui le contient, prévenez votre administrateur : il bloquera ce fichier et vous en

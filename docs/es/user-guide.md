@@ -18,9 +18,6 @@ flowchart LR
 De forma predeterminada, la VPN solo transporta el tráfico hacia los servidores de la empresa.
 Su navegación web, su impresora y el resto de su red doméstica quedan fuera del túnel.
 
-La dirección de un sitio de la empresa no cambia. Con la VPN conectada, se abre a través del túnel.
-Sin la VPN, se abre por Internet, salvo que su administrador lo reserve para la VPN.
-
 Su administrador puede cambiar esto:
 
 - **Todo su tráfico pasa por la VPN.** Su navegación web sale desde el servidor de la empresa y sus
@@ -37,6 +34,9 @@ Su administrador puede cambiar esto:
 Cuando su administrador active o desactive la primera opción, descargue de nuevo su perfil. En
 Linux con NetworkManager, cada cambio requiere una acción por su parte: véase
 [Después de un cambio](#después-de-un-cambio-de-su-administrador).
+
+La dirección de un sitio de la empresa no cambia. Con la VPN conectada, se abre a través del túnel.
+Sin la VPN, se abre por Internet, salvo que su administrador lo reserve para la VPN.
 
 El archivo `.ovpn` es su llave. Manténgalo en privado y no lo envíe por correo electrónico a nadie.
 Si pierde el equipo que lo contiene, avise a su administrador: bloqueará el archivo y le dará uno

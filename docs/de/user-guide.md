@@ -18,10 +18,6 @@ flowchart LR
 Standardmäßig überträgt das VPN nur den Verkehr zu den Firmenservern. Ihr Surfen im Web, Ihr
 Drucker und der Rest Ihres Heimnetzes bleiben außerhalb des Tunnels.
 
-Die Adresse einer Firmen-Website bleibt gleich. Mit verbundenem VPN öffnet sie sich durch den
-Tunnel. Ohne VPN öffnet sie sich über das Internet, außer wenn Ihr Administrator sie dem VPN
-vorbehält.
-
 Ihr Administrator kann das ändern:
 
 - **Ihr gesamter Verkehr geht durch das VPN.** Ihr Surfen im Web geht vom Firmenserver aus, und Ihre
@@ -40,6 +36,10 @@ Ihr Administrator kann das ändern:
 Wenn Ihr Administrator das erste ein- oder ausschaltet, laden Sie Ihr Profil erneut herunter.
 Unter Linux mit NetworkManager erfordert jede Änderung eine Handlung von Ihnen: siehe
 [Nach einer Änderung](#nach-einer-änderung-durch-ihren-administrator).
+
+Die Adresse einer Firmen-Website bleibt gleich. Mit verbundenem VPN öffnet sie sich durch den
+Tunnel. Ohne VPN öffnet sie sich über das Internet, außer wenn Ihr Administrator sie dem VPN
+vorbehält.
 
 Die `.ovpn`-Datei ist Ihr Schlüssel. Halten Sie sie geheim, senden Sie sie niemandem per
 E-Mail. Wenn Sie den Computer verlieren, auf dem sie liegt, sagen Sie Ihrem Administrator
