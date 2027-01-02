@@ -18,6 +18,9 @@ flowchart LR
 By default, the VPN carries only the traffic to the company servers. Your web browsing, your printer
 and the rest of your home network stay outside the tunnel.
 
+The address of a company site stays the same. With the VPN on, it opens through the tunnel. With the
+VPN off, it opens through the Internet, unless your administrator keeps it for the VPN.
+
 Your administrator can change this:
 
 - **All your traffic goes through the VPN.** Your web browsing leaves from the company server, and

@@ -18,6 +18,10 @@ flowchart LR
 Standardmäßig überträgt das VPN nur den Verkehr zu den Firmenservern. Ihr Surfen im Web, Ihr
 Drucker und der Rest Ihres Heimnetzes bleiben außerhalb des Tunnels.
 
+Die Adresse einer Firmen-Website bleibt gleich. Mit verbundenem VPN öffnet sie sich durch den
+Tunnel. Ohne VPN öffnet sie sich über das Internet, außer wenn Ihr Administrator sie dem VPN
+vorbehält.
+
 Ihr Administrator kann das ändern:
 
 - **Ihr gesamter Verkehr geht durch das VPN.** Ihr Surfen im Web geht vom Firmenserver aus, und Ihre

@@ -702,6 +702,16 @@ répond aux noms d'hôte des routes HTTP de chaque nœud du hub avec l'adresse d
 VPN. Il transmet le realm Samba de chaque contrôleur de domaine partagé à ce contrôleur. Les
 autres noms vont au résolveur du nœud hub.
 
+Quand le VPN est connecté, tous les sites hébergés sur ces nœuds s'ouvrent donc à travers le tunnel,
+sites publics compris, même avec `full_tunnel` désactivé. Seul l'hôte du serveur VPN est exclu.
+Traefik voit l'adresse VPN du client, pas son adresse publique. Quand le VPN est arrêté, les mêmes
+noms donnent de nouveau leur adresse habituelle. Voir [le fonctionnement](network.md#dns).
+
+Un nœud du cluster qui n'a pas rejoint le hub n'est pas dans cette liste. Ses sites gardent leur
+adresse habituelle, souvent l'adresse publique, et une application réservée au réseau VPN y répond
+403. Pour les atteindre à travers le VPN, installez une instance sur ce nœud et choisissez **Nœud
+d'un hub**.
+
 Utilisez un nom dédié pour le serveur VPN, comme `vpn.example.org`. Avec `full_tunnel` désactivé,
 ce nom n'est jamais résolu à travers le VPN, de sorte qu'un client peut toujours se reconnecter.
 S'il s'agit du FQDN du nœud, cluster-admin sur ce nom reste en dehors du tunnel. Avec `full_tunnel`

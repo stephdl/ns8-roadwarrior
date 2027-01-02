@@ -697,6 +697,16 @@ nomi host delle rotte HTTP di ogni nodo dell'hub con l'indirizzo di quel nodo ne
 il realm Samba di ogni controller di dominio condiviso a quel controller. Gli altri nomi vanno
 al resolver del nodo hub.
 
+Quindi, quando la VPN è attiva, tutti i siti ospitati su questi nodi si aprono attraverso il tunnel,
+compresi i siti pubblici, anche con `full_tunnel` disattivato. È escluso solo l'host del server VPN.
+Traefik vede l'indirizzo VPN del client, non il suo indirizzo pubblico. Quando la VPN è inattiva,
+gli stessi nomi danno di nuovo il loro indirizzo abituale. Vedere [come funziona](network.md#dns).
+
+Un nodo del cluster che non si è unito all'hub non è in questo elenco. I suoi siti mantengono il
+loro indirizzo abituale, spesso quello pubblico, e un'app riservata alla rete VPN lì risponde 403.
+Per raggiungerli attraverso la VPN, installare un'istanza su quel nodo e scegliere **Nodo di un
+hub**.
+
 Usare un nome dedicato per il server VPN, come `vpn.example.org`. Con `full_tunnel` disattivato,
 questo nome non viene mai risolto attraverso la VPN, così un client può sempre riconnettersi. Se è
 l'FQDN del nodo, cluster-admin su quel nome resta fuori dal tunnel. Con `full_tunnel` attivo, il

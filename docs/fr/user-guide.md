@@ -19,6 +19,9 @@ flowchart LR
 Par défaut, le VPN ne transporte que le trafic vers les serveurs de l'entreprise. Votre navigation
 web, votre imprimante et le reste de votre réseau domestique restent en dehors du tunnel.
 
+L'adresse d'un site de l'entreprise reste la même. Avec le VPN connecté, il s'ouvre à travers le
+tunnel. Sans le VPN, il s'ouvre par Internet, sauf si votre administrateur le réserve au VPN.
+
 Votre administrateur peut changer cela :
 
 - **Tout votre trafic passe par le VPN.** Votre navigation web sort depuis le serveur de

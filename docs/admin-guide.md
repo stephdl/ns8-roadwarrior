@@ -664,6 +664,15 @@ answers the host names of the HTTP routes of every node of the hub with the addr
 in the VPN. It forwards the Samba realm of each shared domain controller to that controller.
 Other names go to the resolver of the hub node.
 
+So when the VPN is up, every site hosted on these nodes opens through the tunnel, public sites
+included, even with `full_tunnel` off. Only the host of the VPN server is left out. Traefik sees the
+VPN address of the client, not its public address. When the VPN is down, the same names give their
+usual address again. See [how it works](network.md#dns).
+
+A cluster node that did not join the hub is not in this list. Its sites keep their usual address,
+often the public one, and an app kept for the VPN network answers 403 there. To reach them through
+the VPN, install an instance on that node and choose **Node of a hub**.
+
 Use a dedicated name for the VPN server, like `vpn.example.org`. With `full_tunnel` off, this name
 never resolves through the VPN, so a client can always reconnect. If it is the FQDN of the node,
 cluster-admin on that name stays outside the tunnel. With `full_tunnel` on, the client asks every

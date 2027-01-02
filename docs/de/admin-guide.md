@@ -733,6 +733,17 @@ Der Hub betreibt einen Resolver auf der ersten Adresse des VPN-Netzwerks, zum Be
 dieses Knotens im VPN. Den Samba-Realm jedes freigegebenen Domänencontrollers leitet er an
 diesen Controller weiter. Andere Namen gehen an den Resolver des Hub-Knotens.
 
+Ist das VPN verbunden, öffnen sich daher alle Websites auf diesen Knoten durch den Tunnel, auch
+öffentliche Websites und auch wenn `full_tunnel` ausgeschaltet ist. Nur der Host des VPN-Servers ist
+ausgenommen. Traefik sieht die VPN-Adresse des Clients, nicht seine öffentliche Adresse. Ist das VPN
+getrennt, liefern dieselben Namen wieder ihre übliche Adresse. Siehe [die
+Funktionsweise](network.md#dns).
+
+Ein Knoten des Clusters, der dem Hub nicht beigetreten ist, steht nicht in dieser Liste. Seine
+Websites behalten ihre übliche Adresse, oft die öffentliche, und eine App, die dem VPN-Netzwerk
+vorbehalten ist, antwortet dort mit 403. Um sie über das VPN zu erreichen, installieren Sie eine
+Instanz auf diesem Knoten und wählen Sie **Knoten eines Hubs**.
+
 Verwenden Sie einen eigenen Namen für den VPN-Server, zum Beispiel `vpn.example.org`. Ist
 `full_tunnel` ausgeschaltet, wird dieser Name nie über das VPN aufgelöst, so dass sich ein
 Client immer neu verbinden kann. Ist es der FQDN des Knotens, bleibt cluster-admin unter diesem

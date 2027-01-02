@@ -18,6 +18,9 @@ flowchart LR
 Per impostazione predefinita, la VPN trasporta solo il traffico verso i server aziendali. La
 navigazione web, la stampante e il resto della rete di casa restano fuori dal tunnel.
 
+L'indirizzo di un sito aziendale resta lo stesso. Con la VPN attiva, si apre attraverso il tunnel.
+Senza la VPN, si apre via Internet, a meno che l'amministratore lo riservi alla VPN.
+
 L'amministratore può modificare questo comportamento:
 
 - **Tutto il traffico passa dalla VPN.** La navigazione web esce dal server aziendale, e le
